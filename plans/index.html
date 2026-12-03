@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Будущие планы</title>
+  <!-- МЕНЮ Стили и скрипт -->
+  <link rel="stylesheet" href="../menu.css">
+  <script src="../menu.js" defer></script>
+  <!-- Страница планов -->
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <!-- МЕНЮ Контейнер, куда вставится меню -->
+  <header id="site-menu"></header>
+
+  <main class="plans-app">
+    <!-- Экран входа: подключается к POST /api/auth/login на этапе 4 -->
+    <section id="login-screen" class="login-screen" hidden>
+      <form id="login-form" class="login-form" autocomplete="on">
+        <h1>Вход</h1>
+        <p class="login-hint">Доступ только для владельца портала.</p>
+        <label>Имя пользователя
+          <input type="text" id="login-username" name="username" required autocomplete="username">
+        </label>
+        <label>Пароль
+          <input type="password" id="login-password" name="password" required autocomplete="current-password">
+        </label>
+        <label class="checkbox">
+          <input type="checkbox" id="login-remember" name="remember"> Запомнить меня (30 дней)
+        </label>
+        <p id="login-error" class="login-error" hidden></p>
+        <button type="submit" class="btn btn-primary">Войти</button>
+      </form>
+    </section>
+
+    <!-- Основной интерфейс -->
+    <div id="app-shell" class="app-shell" hidden>
+      <p class="demo-banner">Этап 1: каркас интерфейса с демонстрационными данными. Сохранение будет подключено на этапах 2–4.</p>
+
+      <button type="button" id="tree-toggle" class="btn tree-toggle">Дерево планов</button>
+
+      <div class="layout">
+        <!-- Левая колонка: дерево -->
+        <aside class="panel panel-tree" id="tree-panel">
+          <div class="panel-header">
+            <h2>Планы</h2>
+            <button type="button" class="btn btn-small" id="tree-add-task">+ Задача</button>
+          </div>
+          <ul id="tree" class="tree" aria-label="Дерево планов"></ul>
+        </aside>
+
+        <!-- Правая колонка: редактор + текущие задачи -->
+        <div class="right-column">
+          <section class="panel panel-editor" id="editor-panel">
+            <div id="editor-empty" class="editor-empty">Выберите узел в дереве слева</div>
+            <form id="editor-form" hidden>
+              <div class="editor-title-row">
+                <span id="editor-kind" class="kind-badge"></span>
+                <h2 id="editor-heading"></h2>
+              </div>
+              <label>Название
+                <input type="text" id="field-title" maxlength="255" required>
+              </label>
+              <label>Статус
+                <select id="field-status">
+                  <option value="active">В работе</option>
+                  <option value="done">Выполнено</option>
+                </select>
+              </label>
+              <label>Дата исполнения
+                <input type="date" id="field-due">
+              </label>
+              <label>Напоминание
+                <input type="datetime-local" id="field-remind">
+              </label>
+              <div class="editor-actions">
+                <button type="button" class="btn btn-primary" id="btn-save">Сохранить</button>
+                <button type="button" class="btn btn-danger" id="btn-delete">Удалить</button>
+              </div>
+            </form>
+          </section>
+
+          <section class="panel panel-current" id="current-panel">
+            <div class="panel-header">
+              <h2>Текущие задачи</h2>
+            </div>
+            <div id="current-groups"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
