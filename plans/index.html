@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Будущие планы</title>
+  <!-- МЕНЮ Стили и скрипт -->
+  <link rel="stylesheet" href="../menu.css">
+  <script src="../menu.js" defer></script>
+  <style>
+    /* Заглушка этапа 0; финальные стили появятся на этапе 1 */
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: #1f2328;
+      background: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      body { color: #e6edf3; background: #0d1117; }
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 32px 16px 64px;
+    }
+    .placeholder {
+      border: 1px solid #d0d7de;
+      border-radius: 8px;
+      padding: 24px;
+      margin-top: 24px;
+    }
+    .placeholder h1 { margin: 0 0 8px; font-size: 20px; }
+    .placeholder p { margin: 8px 0; line-height: 1.5; color: #59636e; }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #ffffff;
+      background: #0969da;
+      border-radius: 999px;
+      padding: 2px 10px;
+      margin-bottom: 8px;
+    }
+    ul { margin: 12px 0 0; padding-left: 20px; }
+    li { margin: 4px 0; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <!-- МЕНЮ Контейнер, куда вставится меню -->
+  <header id="site-menu"></header>
+
+  <main>
+    <div class="placeholder">
+      <span class="badge">Этап 0</span>
+      <h1>Будущие планы</h1>
+      <p>Страница «Будущие планы» (дерево: личное / работа → направления → задачи) находится в разработке.</p>
+      <p>Данные будут храниться в приватном репозитории <code>edson-api</code> (PHP + MySQL на AdminVPS) и доступны только после входа по паролю.</p>
+      <ul>
+        <li>Дерево планов с задачами, датами исполнения и напоминаниями</li>
+        <li>Панель «Текущие задачи»: просрочено, сегодня, на неделе, без срока</li>
+        <li>Браузерные уведомления и мобильная версия</li>
+      </ul>
+    </div>
+  </main>
+</body>
+</html>
