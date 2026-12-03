@@ -1,0 +1,290 @@
+/* ============================================================
+   Страница «Будущие планы» — этап 1 (каркас + темы)
+   Палитра синхронизирована с menu.css: акцент #0969da, границы #d0d7de.
+   ============================================================ */
+
+:root {
+  --bg: #f6f8fa;
+  --panel: #ffffff;
+  --text: #1f2328;
+  --muted: #59636e;
+  --border: #d0d7de;
+  --accent: #0969da;
+  --accent-soft: #ddf4ff;
+  --danger: #cf222e;
+  --ok: #1a7f37;
+  --warn: #9a6700;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --border: #30363d;
+    --accent: #4493f8;
+    --accent-soft: #121d2f;
+    --danger: #f85149;
+    --ok: #3fb950;
+    --warn: #d29922;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
+
+/* ---------- Панели ---------- */
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+}
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.panel-header h2 { margin: 0; font-size: 16px; }
+
+/* ---------- Каркас ---------- */
+.demo-banner {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--accent-soft);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 35%) 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+.right-column { display: grid; gap: 16px; }
+
+/* ---------- Дерево ---------- */
+.tree, .tree-children { list-style: none; margin: 0; padding: 0; }
+.tree-children {
+  padding-left: 18px;
+  border-left: 1px solid var(--border);
+  margin-left: 8px;
+}
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+.tree-row:hover { background: var(--accent-soft); }
+.tree-item.is-selected > .tree-row {
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent);
+}
+.tree-caret { width: 16px; flex: none; color: var(--muted); }
+.tree-caret.is-clickable { cursor: pointer; }
+.tree-label {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.is-done .tree-label,
+.tree-label.is-done { text-decoration: line-through; color: var(--muted); }
+.kind-root > .tree-row > .tree-label { font-weight: 600; }
+.kind-branch > .tree-row > .tree-label { font-weight: 500; }
+
+.due-badge {
+  flex: none;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.due-badge.due-overdue { border-color: var(--danger); color: var(--danger); font-weight: 600; }
+.due-badge.due-today { border-color: var(--warn); color: var(--warn); font-weight: 600; }
+.due-badge.due-week { border-color: var(--accent); color: var(--accent); }
+.due-badge.is-done { text-decoration: line-through; }
+
+/* ---------- Редактор ---------- */
+.editor-empty { color: var(--muted); padding: 24px 0; text-align: center; }
+#editor-form label { display: block; margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
+#editor-form input,
+#editor-form select {
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+#editor-form input:focus,
+#editor-form select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  border-color: var(--accent);
+}
+.editor-title-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.editor-title-row h2 {
+  margin: 0;
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kind-badge {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+.kind-badge[data-kind="root"] { color: var(--warn); }
+.kind-badge[data-kind="task"] { color: var(--ok); }
+.editor-actions { display: flex; gap: 8px; margin-top: 16px; }
+
+/* ---------- Кнопки ---------- */
+.btn {
+  font: inherit;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--accent); color: var(--accent); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:hover { opacity: .9; color: #fff; }
+.btn-danger { border-color: var(--danger); color: var(--danger); background: transparent; }
+.btn-danger:hover { background: var(--danger); color: #fff; }
+.btn-small { padding: 3px 8px; font-size: 12px; }
+
+/* ---------- Текущие задачи ---------- */
+.current-group { margin: 0 0 14px; }
+.current-group h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .4px;
+}
+.current-group.is-overdue h3 { color: var(--danger); }
+.current-group.is-today h3 { color: var(--warn); }
+.current-task {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin: 6px 0;
+  cursor: pointer;
+}
+.current-task:hover { border-color: var(--accent); }
+.current-task .task-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.current-task .task-path { flex: none; font-size: 11px; color: var(--muted); }
+.current-empty { margin: 4px 0; color: var(--muted); font-size: 13px; }
+
+/* ---------- Экран входа (подключается на этапе 4) ---------- */
+.login-screen { display: flex; justify-content: center; padding-top: 48px; }
+.login-form {
+  width: 100%;
+  max-width: 360px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 24px;
+}
+.login-form h1 { margin: 0 0 4px; font-size: 20px; }
+.login-hint { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+.login-form label { display: block; margin: 12px 0; font-size: 13px; color: var(--muted); }
+.login-form input[type="text"],
+.login-form input[type="password"] {
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.login-form .checkbox { display: flex; align-items: center; gap: 8px; }
+.login-error { color: var(--danger); font-size: 13px; }
+.login-form .btn { width: 100%; margin-top: 8px; }
+
+/* ---------- Тост ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  padding: 10px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .15);
+  z-index: 100;
+}
+
+/* ---------- Мобильная версия (базовый каркас; этап 9 — доработка) ---------- */
+.tree-toggle { display: none; }
+
+@media (max-width: 720px) {
+  .layout { grid-template-columns: 1fr; }
+
+  .tree-toggle {
+    display: block;
+    width: 100%;
+    margin: 0 0 12px;
+  }
+
+  .panel-tree {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 80%;
+    max-width: 320px;
+    z-index: 50;
+    overflow-y: auto;
+    transform: translateX(-105%);
+    transition: transform .2s ease;
+    border-radius: 0;
+  }
+  .panel-tree.is-drawer-open { transform: translateX(0); }
+}
