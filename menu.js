@@ -8,10 +8,10 @@
     ariaLabel: 'Главное меню',
     brand: null, // { label: 'Название', href: 'index.html' }
     items: [
-      { label: 'Главная',   href: '../edson/' },
-      { label: 'Вклады', href: '../edson/vklad' },
-      { label: 'Бонды',      href: 'https://edson.sourcecraft.site/bonds' },
-      { label: 'Огород',  href: '../edson/garden' }
+      { label: 'Главная',   href: '../edson' },
+      { label: 'Вклады', href: '../vklad' },
+      { label: 'Бонды',      href: '../bonds' },
+      { label: 'Огород',  href: '../garden' }
     ]
   };
 
