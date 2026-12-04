@@ -1,5 +1,6 @@
 /* ============================================================
-   Страница «Будущие планы» — этапы 1–2 (каркас, темы, хранилище)
+   Страница «Будущие планы» — этапы 1–4 (каркас, темы, хранилище,
+   вход и синхронизация)
    Палитра синхронизирована с menu.css: акцент #0969da, границы #d0d7de.
    ============================================================ */
 
@@ -60,7 +61,12 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .panel-actions { display: flex; gap: 6px; flex: none; }
 
 /* ---------- Каркас ---------- */
-.demo-banner {
+.sync-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin: 0 0 12px;
   padding: 8px 12px;
   border: 1px solid var(--border);
@@ -70,7 +76,8 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
   color: var(--muted);
   background: var(--accent-soft);
 }
-.pending-count { color: var(--text); font-weight: 600; }
+.sync-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sync-actions { display: flex; gap: 6px; flex: none; }
 
 .layout {
   display: grid;
@@ -187,6 +194,7 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .btn-danger { border-color: var(--danger); color: var(--danger); background: transparent; }
 .btn-danger:hover { background: var(--danger); color: #fff; }
 .btn-small { padding: 3px 8px; font-size: 12px; }
+.btn[disabled] { opacity: .55; cursor: default; pointer-events: none; }
 
 /* ---------- Текущие задачи ---------- */
 .current-group { margin: 0 0 14px; }
@@ -219,7 +227,7 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .current-task .task-path { flex: none; font-size: 11px; color: var(--muted); }
 .current-empty { margin: 4px 0; color: var(--muted); font-size: 13px; }
 
-/* ---------- Экран входа (подключается на этапе 4) ---------- */
+/* ---------- Экран входа ---------- */
 .login-screen { display: flex; justify-content: center; padding-top: 48px; }
 .login-form {
   width: 100%;

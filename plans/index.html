@@ -10,6 +10,7 @@
   <!-- Страница планов -->
   <link rel="stylesheet" href="styles.css">
   <script src="store.js" defer></script>
+  <script src="api.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -17,7 +18,7 @@
   <header id="site-menu"></header>
 
   <main class="plans-app">
-    <!-- Экран входа: подключается к POST /api/auth/login на этапе 4 -->
+    <!-- Экран входа: POST /api/index.php?route=/auth/login, bearer-токен -->
     <section id="login-screen" class="login-screen" hidden>
       <form id="login-form" class="login-form" autocomplete="on">
         <h1>Вход</h1>
@@ -32,13 +33,19 @@
           <input type="checkbox" id="login-remember" name="remember"> Запомнить меня (30 дней)
         </label>
         <p id="login-error" class="login-error" hidden></p>
-        <button type="submit" class="btn btn-primary">Войти</button>
+        <button type="submit" class="btn btn-primary" id="login-submit">Войти</button>
       </form>
     </section>
 
     <!-- Основной интерфейс -->
     <div id="app-shell" class="app-shell" hidden>
-      <p class="demo-banner">Этап 2: изменения сохраняются в этом браузере (localStorage), отправка на сервер — на этапе 4. <span id="pending-count" class="pending-count"></span></p>
+      <div class="sync-bar">
+        <span id="sync-status" class="sync-status"></span>
+        <span class="sync-actions">
+          <button type="button" class="btn btn-small" id="btn-sync">Синхронизировать</button>
+          <button type="button" class="btn btn-small" id="btn-logout">Выйти</button>
+        </span>
+      </div>
 
       <button type="button" id="tree-toggle" class="btn tree-toggle">Дерево планов</button>
 

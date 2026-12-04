@@ -1,18 +1,36 @@
 (function () {
   'use strict';
 
-  // ==================== Этап 2: данные живут в PlanStore ====================
-  // Дерево кэшируется в localStorage, изменения сохраняются локально
-  // и ставятся в очередь операций; отправка на API — этап 4.
+  // ==================== Этап 4: вход, живой API и синхронизация ====================
+  // Данные живут в PlanStore (localStorage-кэш + очередь операций).
+  // PlansApi ходит на /api/index.php?route=... («план D») с bearer-токеном.
+  //
+  // Синхронизация (local-first):
+  //   1. правки применяются локально сразу и попадают в очередь;
+  //   2. очередь операций (create/update/delete) проигрывается на сервере
+  //      по порядку; create получает серверный UUID через remapLocalId;
+  //   3. финальный GET /plans возвращает каноничное дерево (409 разрешаем
+  //      ребейзом: локальные правки накладываются поверх серверной версии);
+  //   4. без сети всё продолжает работать офлайн, очередь уйдёт позже.
 
   const UI_KEY = 'plans.ui.v1'; // раскрытые узлы и выбранный элемент
   const KIND_LABELS = { root: 'Раздел', branch: 'Направление', task: 'Задача' };
+  const SYNC_DEBOUNCE_MS = 1500; // пауза после правки перед отправкой
+  const SYNC_PERIOD_MS = 60000;  // фоновое обновление дерева
 
   const $ = (id) => document.getElementById(id);
 
   let selectedId = null;
   const expanded = new Set();
   let toastTimer = null;
+
+  const syncState = {
+    inProgress: false,
+    rerunNeeded: false,
+    offline: false,
+    debounceTimer: null,
+    periodTimer: null
+  };
 
   // ---------- UI-состояние (раскрытые узлы, выбор) ----------
 
@@ -99,6 +117,13 @@
     el.textContent = text;
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { el.remove(); }, 4000);
+  }
+
+  /** '2026-12-04T06:38:13Z' -> '10:38' в местном времени браузера. */
+  function shortTime(stamp) {
+    const d = new Date(stamp);
+    if (isNaN(d.getTime())) return '';
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
 
   // ---------- Дерево ----------
@@ -205,6 +230,7 @@
 
     $('editor-empty').hidden = true;
     const form = $('editor-form');
+    const wasHidden = form.hidden;
     form.hidden = false;
 
     const kindBadge = $('editor-kind');
@@ -212,10 +238,16 @@
     kindBadge.dataset.kind = node.kind;
     $('editor-heading').textContent = node.title;
 
-    $('field-title').value = node.title;
-    $('field-status').value = node.status;
-    $('field-due').value = node.dueDate || '';
-    $('field-remind').value = node.remindAt || '';
+    // Пользователь печатает — не перезатираем поля фоновым обновлением
+    const active = document.activeElement;
+    const userEditing = !wasHidden && form.contains(active) &&
+      active !== $('btn-save') && active !== $('btn-delete');
+    if (!userEditing) {
+      $('field-title').value = node.title;
+      $('field-status').value = node.status;
+      $('field-due').value = node.dueDate || '';
+      $('field-remind').value = node.remindAt || '';
+    }
 
     // Даты исполнения и напоминания — только задачам
     const isTask = node.kind === 'task';
@@ -287,18 +319,309 @@
     });
   }
 
-  /** Индикатор несинхронизированных изменений в шапке. */
-  function renderPending() {
-    const n = PlanStore.pendingCount();
-    const el = $('pending-count');
-    if (el) el.textContent = n ? 'Несинхронизированных изменений: ' + n + '.' : '';
+  // ---------- Строка синхронизации ----------
+
+  function renderSyncBar() {
+    const statusEl = $('sync-status');
+    if (!statusEl) return;
+    if (!PlansApi.hasToken()) {
+      statusEl.textContent = '';
+      return;
+    }
+    const auth = PlansApi.getAuth();
+    const pending = PlanStore.pendingCount();
+    let text;
+    if (syncState.offline) {
+      text = pending
+        ? 'Нет связи с сервером — изменений в очереди: ' + pending + '.'
+        : 'Нет связи с сервером — показаны сохранённые данные.';
+    } else if (syncState.inProgress) {
+      text = pending ? 'Синхронизация… (изменений: ' + pending + ')' : 'Синхронизация…';
+    } else if (pending) {
+      text = 'Несинхронизированных изменений: ' + pending + '.';
+    } else {
+      const time = shortTime(PlanStore.lastSyncAt() || '');
+      text = 'Синхронизировано' + (time ? ' в ' + time : '');
+    }
+    statusEl.textContent = (auth && auth.username ? auth.username + ' · ' : '') + text;
+    const btn = $('btn-sync');
+    if (btn) btn.disabled = syncState.inProgress;
   }
 
   function renderAll() {
     renderTree();
     renderCurrentTasks();
-    renderPending();
+    renderSyncBar();
     refreshEditor();
+  }
+
+  // ---------- Синхронизация с сервером ----------
+
+  function scheduleSync() {
+    if (!PlansApi.hasToken()) return;
+    if (syncState.debounceTimer) clearTimeout(syncState.debounceTimer);
+    syncState.debounceTimer = setTimeout(function () {
+      syncState.debounceTimer = null;
+      runSync();
+    }, SYNC_DEBOUNCE_MS);
+  }
+
+  function startPeriodic() {
+    if (syncState.periodTimer) return;
+    syncState.periodTimer = setInterval(function () {
+      if (PlansApi.hasToken() && document.visibilityState === 'visible' && !syncState.inProgress) {
+        runSync();
+      }
+    }, SYNC_PERIOD_MS);
+  }
+
+  function stopPeriodic() {
+    if (syncState.periodTimer) {
+      clearInterval(syncState.periodTimer);
+      syncState.periodTimer = null;
+    }
+  }
+
+  async function runSync(opts) {
+    const fromUser = !!(opts && opts.fromUser);
+    if (!PlansApi.hasToken()) {
+      if (fromUser) showNotice('Сначала войдите.');
+      return;
+    }
+    if (syncState.inProgress) {
+      syncState.rerunNeeded = true; // догоним сразу после текущего прогона
+      return;
+    }
+    syncState.inProgress = true;
+    syncState.offline = false;
+    renderSyncBar();
+    try {
+      // Проигрывание очереди: до 3 прогонов (правки, случившиеся во время
+      // синхронизации, попадут в следующий)
+      let rounds = 0;
+      while (rounds < 3 && PlanStore.pendingCount() > 0 && PlansApi.hasToken()) {
+        rounds += 1;
+        const ops = PlanStore.pendingOps();  // снимок очереди
+        const idMap = Object.create(null);   // локальный id -> серверный UUID
+        for (const op of ops) {
+          if (!PlansApi.hasToken()) break;   // 401 внутри replayOp
+          if (!PlanStore.opBySeq(op.seq)) continue; // операцию сняли (удаление поддерева)
+          await replayOp(op, idMap);
+        }
+      }
+      // Каноничное состояние сервера (keepPendingCreates: локальные узлы,
+      // ещё не попавшие на сервер, не исчезают из дерева)
+      if (PlansApi.hasToken()) {
+        const data = await PlansApi.fetchPlans();
+        PlanStore.replaceAll(data.nodes, { keepQueue: true, keepPendingCreates: true });
+        PlanStore.setSyncTime(data.serverTime);
+        syncState.offline = false;
+        if (fromUser) showNotice('Синхронизировано.');
+      }
+    } catch (err) {
+      syncState.offline = true;
+      if (err && err.name === 'ApiError' && err.status === 401) {
+        PlansApi.clearAuth();
+        stopPeriodic();
+        showLogin('Сессия истекла. Войдите заново.');
+      } else if (fromUser) {
+        showNotice(err && err.message ? err.message : 'Нет связи с сервером.');
+      }
+    } finally {
+      syncState.inProgress = false;
+      renderSyncBar();
+      if (syncState.rerunNeeded) {
+        syncState.rerunNeeded = false;
+        scheduleSync();
+      }
+    }
+  }
+
+  /** parentId из очереди переводится через карту локальных id. */
+  function translateParents(payload, idMap) {
+    if (payload && payload.parentId && idMap[payload.parentId]) {
+      payload.parentId = idMap[payload.parentId];
+    }
+    return payload;
+  }
+
+  async function replayOp(op, idMap) {
+    if (op.type === 'create') {
+      const payload = translateParents(Object.assign({}, op.payload), idMap);
+      let serverNode;
+      try {
+        serverNode = await PlansApi.createNode(payload);
+      } catch (err) {
+        return handleOpError(op, err);
+      }
+      // Локальный id -> серверный UUID: узел, его дети и остальные операции
+      PlanStore.remapLocalId(op.nodeId, serverNode.id);
+      idMap[op.nodeId] = serverNode.id;
+      PlanStore.applyServerNode(serverNode);
+      afterOpSettled(op, serverNode, payload);
+      return;
+    }
+
+    if (op.type === 'update') {
+      const live = PlanStore.opBySeq(op.seq);
+      if (!live) return; // операцию сняли во время ожидания
+      const payload = translateParents(Object.assign({}, live.payload), idMap);
+      const base = live.baseUpdatedAt || op.baseUpdatedAt;
+      let serverNode;
+      try {
+        serverNode = await PlansApi.updateNode(op.nodeId, Object.assign({}, payload, { updatedAt: base }));
+      } catch (err) {
+        if (err && err.name === 'ApiError' && err.status === 409 && err.serverNode) {
+          // Конфликт версии: локальные правки считаем более свежими и
+          // накладываем поверх серверной версии узла (ребейз)
+          try {
+            serverNode = await PlansApi.updateNode(op.nodeId, Object.assign({}, payload, { updatedAt: err.serverNode.updatedAt }));
+            showNotice('Конфликт версии: локальные изменения сохранены поверх серверных.');
+          } catch (err2) {
+            return handleOpError(op, err2);
+          }
+        } else {
+          return handleOpError(op, err);
+        }
+      }
+      afterOpSettled(op, serverNode, payload, live);
+      return;
+    }
+
+    if (op.type === 'delete') {
+      try {
+        await PlansApi.deleteNode(op.nodeId);
+      } catch (err) {
+        if (err && err.name === 'ApiError' && err.status === 404) {
+          // на сервере узла уже нет — удаление считаем выполненным
+        } else {
+          return handleOpError(op, err);
+        }
+      }
+      PlanStore.dropOpBySeq(op.seq);
+      renderSyncBar();
+    }
+  }
+
+  /**
+   * Операция дошла до сервера. Если во время запроса узел правили снова
+   * (live.payload разросся) — операция остаётся с новой базой-версией,
+   * иначе снимается с очереди.
+   */
+  function afterOpSettled(op, serverNode, sentPayload, liveOp) {
+    const live = (liveOp !== undefined) ? liveOp : PlanStore.opBySeq(op.seq);
+    if (!live) return; // операцию уже сняли (например, удалением поддерева)
+    const unchanged = JSON.stringify(live.payload || null) === JSON.stringify(sentPayload || null);
+    if (unchanged) {
+      PlanStore.dropOpBySeq(op.seq);
+    } else {
+      PlanStore.setOpBase(op.seq, serverNode.updatedAt);
+      if (live.type === 'create') {
+        // Узел уже существует на сервере — превращаем create в update
+        PlanStore.convertCreateToUpdate(op.seq, serverNode.updatedAt);
+      }
+    }
+    renderSyncBar();
+  }
+
+  function handleOpError(op, err) {
+    const isApi = err && err.name === 'ApiError';
+    if (!isApi || err.status === 0) throw err; // сеть — прерываем весь прогон
+    if (err.status === 401) throw err;         // токен истёк — покажет вход
+
+    if (err.status === 404 && op.type === 'update') {
+      // Узел удалён на сервере другим устройством — убираем и локально
+      PlanStore.removeNodeLocally(op.nodeId);
+      PlanStore.dropOpBySeq(op.seq);
+      showNotice('Узел удалён на сервере — локальная копия тоже убрана.');
+      renderSyncBar();
+      return;
+    }
+    if (err.status === 404) { // delete уже не нужен
+      PlanStore.dropOpBySeq(op.seq);
+      renderSyncBar();
+      return;
+    }
+    if (err.status === 409 || err.status === 422) {
+      // Сервер отклонил операцию: снимаем её и локальный узел,
+      // финальный GET подтянет каноничное состояние сервера
+      PlanStore.removeNodeLocally(op.nodeId);
+      PlanStore.dropOpBySeq(op.seq);
+      showNotice('Сервер отклонил изменение: ' + err.message);
+      renderSyncBar();
+      return;
+    }
+    throw err; // 429/5xx — повторим на следующей синхронизации
+  }
+
+  // ---------- Вход и выход ----------
+
+  function showApp() {
+    $('login-screen').hidden = true;
+    $('app-shell').hidden = false;
+  }
+
+  function showLogin(message) {
+    $('app-shell').hidden = true;
+    $('login-screen').hidden = false;
+    const err = $('login-error');
+    if (message) {
+      err.hidden = false;
+      err.textContent = message;
+    } else {
+      err.hidden = true;
+      err.textContent = '';
+    }
+    $('login-password').value = '';
+    if (syncState.debounceTimer) {
+      clearTimeout(syncState.debounceTimer);
+      syncState.debounceTimer = null;
+    }
+  }
+
+  async function handleLogin(e) {
+    e.preventDefault();
+    const errEl = $('login-error');
+    errEl.hidden = true;
+    const btn = $('login-submit');
+    btn.disabled = true;
+    btn.textContent = 'Входим…';
+    try {
+      await PlansApi.login(
+        $('login-username').value.trim(),
+        $('login-password').value,
+        $('login-remember').checked
+      );
+      // Локальный кэш (демо-данные, офлайн-правки прошлой сессии) сбрасываем:
+      // после входа дерево берётся с сервера
+      PlanStore.resetForLogin();
+      showApp();
+      renderAll();
+      startPeriodic();
+      runSync(); // свежее дерево с сервера
+    } catch (err) {
+      errEl.hidden = false;
+      if (err && err.name === 'ApiError') {
+        errEl.textContent = err.status === 401
+          ? 'Неверное имя пользователя или пароль.'
+          : err.message;
+      } else {
+        errEl.textContent = 'Не удалось войти: ' + ((err && err.message) || 'неизвестная ошибка');
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Войти';
+    }
+  }
+
+  async function handleLogout() {
+    try {
+      await PlansApi.logout(); // отзыв токена; при ошибке сети всё равно выходим
+    } catch (err) { /* ignore */ }
+    PlansApi.clearAuth();
+    stopPeriodic();
+    PlanStore.resetForLogin();
+    showLogin();
   }
 
   // ---------- Обработчики ----------
@@ -329,7 +652,8 @@
         dueDate: $('field-due').value || null,
         remindAt: $('field-remind').value || null
       });
-      showNotice('Сохранено локально. Синхронизация с сервером — на этапе 4.');
+      showNotice('Сохранено.');
+      scheduleSync();
     } catch (err) {
       showNotice(err.message || 'Не удалось сохранить.');
     }
@@ -345,7 +669,8 @@
     if (!window.confirm('Удалить «' + node.title + '»? Вложенные узлы будут удалены вместе с ним.')) return;
     try {
       const res = PlanStore.deleteNode(node.id);
-      showNotice('Удалено узлов: ' + res.removed + ' (локально).');
+      showNotice('Удалено узлов: ' + res.removed + '.');
+      scheduleSync();
     } catch (err) {
       showNotice(err.message || 'Не удалось удалить.');
     }
@@ -354,6 +679,8 @@
   function bindEvents() {
     $('btn-save').addEventListener('click', saveCurrent);
     $('btn-delete').addEventListener('click', deleteCurrent);
+    $('btn-sync').addEventListener('click', function () { runSync({ fromUser: true }); });
+    $('btn-logout').addEventListener('click', handleLogout);
 
     // Enter в полях редактора = «Сохранить» (иначе форма перезагрузила бы страницу)
     $('editor-form').addEventListener('submit', function (e) {
@@ -369,7 +696,8 @@
         expanded.add(parentId);
         saveUi();
         selectNode(node.id);
-        showNotice('Задача добавлена (локально, уйдёт на сервер на этапе 4).');
+        showNotice('Задача добавлена.');
+        scheduleSync();
       } catch (err) {
         showNotice(err.message || 'Не удалось создать задачу.');
       }
@@ -383,7 +711,8 @@
         expanded.add(parentId);
         saveUi();
         selectNode(node.id);
-        showNotice('Направление добавлено (локально, уйдёт на сервер на этапе 4).');
+        showNotice('Направление добавлено.');
+        scheduleSync();
       } catch (err) {
         showNotice(err.message || 'Не удалось создать направление.');
       }
@@ -393,31 +722,38 @@
       $('tree-panel').classList.toggle('is-drawer-open');
     });
 
-    $('login-form').addEventListener('submit', function (e) {
-      e.preventDefault();
-      const err = $('login-error');
-      err.hidden = false;
-      err.textContent = 'Вход будет подключён на этапе 4 (POST /api/auth/login).';
-    });
+    $('login-form').addEventListener('submit', handleLogin);
   }
 
   // ==================== Инициализация ====================
 
   function init() {
     loadUi();
-    const info = PlanStore.init();
-    PlanStore.subscribe(function () { renderAll(); });
+    PlanStore.init();
+    PlanStore.subscribe(function (type, data) {
+      // create получил серверный UUID — если он был выбран, обновляем выбор
+      if (type === 'remap' && data && data.oldId === selectedId) {
+        selectedId = data.newId;
+        saveUi();
+      }
+      renderAll();
+    });
 
-    // Этап 2: вход ещё не подключён — сразу показываем интерфейс.
-    if (!selectedId || !byId(selectedId)) selectedId = null;
-
-    $('login-screen').hidden = true;
-    $('app-shell').hidden = false;
     bindEvents();
-    renderAll();
 
-    if (info.seeded) {
-      showNotice('Демонстрационные данные. Изменения сохраняются в этом браузере.');
+    // Восстановление связи после обрыва
+    window.addEventListener('online', function () {
+      if (PlansApi.hasToken()) runSync();
+    });
+
+    if (PlansApi.hasToken()) {
+      showApp();
+      if (!selectedId || !PlanStore.byId(selectedId)) selectedId = null;
+      renderAll();
+      startPeriodic();
+      runSync(); // свежее дерево + дозагрузка офлайн-очереди
+    } else {
+      showLogin();
     }
   }
 
