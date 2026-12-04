@@ -1,5 +1,5 @@
 /* ============================================================
-   Страница «Будущие планы» — этап 1 (каркас + темы)
+   Страница «Будущие планы» — этапы 1–2 (каркас, темы, хранилище)
    Палитра синхронизирована с menu.css: акцент #0969da, границы #d0d7de.
    ============================================================ */
 
@@ -57,6 +57,7 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
   margin-bottom: 12px;
 }
 .panel-header h2 { margin: 0; font-size: 16px; }
+.panel-actions { display: flex; gap: 6px; flex: none; }
 
 /* ---------- Каркас ---------- */
 .demo-banner {
@@ -69,6 +70,7 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
   color: var(--muted);
   background: var(--accent-soft);
 }
+.pending-count { color: var(--text); font-weight: 600; }
 
 .layout {
   display: grid;
