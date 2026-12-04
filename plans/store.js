@@ -2,15 +2,20 @@
   'use strict';
 
   /**
-   * PlanStore — клиентское хранилище дерева планов (этап 2).
+   * PlanStore — клиентское хранилище дерева планов (этапы 2 и 4).
    *
    * - Держит узлы в памяти и кэширует их в localStorage: страница открывается
    *   мгновенно с последними данными даже без сети.
    * - Любое изменение применяется локально сразу и ставится в очередь операций
-   *   (create/update/delete) для отправки на API при синхронизации (этап 4).
+   *   (create/update/delete); sync-механика в app.js (этап 4) проигрывает
+   *   очередь на сервере и затем подтягивает каноничное дерево.
    * - Валидация повторяет правила сервера (edson-api/src/plans.php):
    *   задачи — листья, корни нельзя удалять и перемещать,
    *   dueDate/remindAt — только задачам, заголовок до 255 символов.
+   * - Методы для синхронизации: opBySeq/dropOpBySeq/setOpBase/
+   *   convertCreateToUpdate (живые операции очереди), remapLocalId
+   *   (локальный id -> серверный UUID), applyServerNode, removeNodeLocally,
+   *   replaceAll({keepPendingCreates}), resetForLogin.
    * - Файл не зависит от DOM — можно тестировать в Node.
    *
    * Согласованность вкладок через событие «storage» сознательно не делается:
@@ -26,7 +31,7 @@
   var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   var REMIND_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/;
 
-  var state = { nodes: [], synced: false, seeded: false };
+  var state = { nodes: [], synced: false, seeded: false, lastSyncAt: null };
   var queue = { seq: 0, ops: [] };
   var listeners = [];
 
@@ -180,7 +185,7 @@
     return max + 1;
   }
 
-  // ---------- Очередь операций (для этапа 4) ----------
+  // ---------- Очередь операций ----------
 
   function insertOp(type, nodeId, payload, baseUpdatedAt) {
     queue.seq += 1;
@@ -197,6 +202,13 @@
   function findOpIndex(nodeId) {
     for (var i = 0; i < queue.ops.length; i++) {
       if (queue.ops[i].nodeId === nodeId) return i;
+    }
+    return -1;
+  }
+
+  function findOpIndexBySeq(seq) {
+    for (var i = 0; i < queue.ops.length; i++) {
+      if (queue.ops[i].seq === seq) return i;
     }
     return -1;
   }
@@ -271,7 +283,11 @@
     var storage = getStorage();
     if (!storage) return;
     try {
-      storage.setItem(STATE_KEY, JSON.stringify({ nodes: state.nodes, synced: state.synced }));
+      storage.setItem(STATE_KEY, JSON.stringify({
+        nodes: state.nodes,
+        synced: state.synced,
+        lastSyncAt: state.lastSyncAt
+      }));
       storage.setItem(QUEUE_KEY, JSON.stringify(queue));
     } catch (e) {
       if (global.console && global.console.warn) {
@@ -284,6 +300,7 @@
   function seed() {
     state.seeded = true;
     state.synced = false;
+    state.lastSyncAt = null;
     var ts = nowStamp();
     function n(id, parentId, kind, title, sortOrder, dueDate, status) {
       return {
@@ -333,6 +350,7 @@
         if (parsed && Array.isArray(parsed.nodes)) {
           state.nodes = parsed.nodes;
           state.synced = !!parsed.synced;
+          state.lastSyncAt = parsed.lastSyncAt || null;
         } else {
           seed();
         }
@@ -403,7 +421,7 @@
     var node = findNode(id);
     if (!node) fail('not_found', 'Узел не найден.');
     patch = patch || {};
-    // Версия, которую знает сервер (на этапе 4 совпадёт с реальной версией сервера)
+    // Версия, которую знает сервер (для локальных узлов совпадает с локальным штампом)
     var baseUpdatedAt = node.updatedAt;
     var changed = {};
 
@@ -476,20 +494,150 @@
     return { removed: subtree.length };
   }
 
-  /** Заменить всё дерево данными сервера (этап 4: первая синхронизация и обновления). */
+  /** Заменить всё дерево данными сервера. */
   function replaceAll(nodes, opts) {
-    state.nodes = (nodes || []).map(function (n) {
+    var keepQueue = !!(opts && opts.keepQueue);
+    var keepPendingCreates = !!(opts && opts.keepPendingCreates);
+
+    var incoming = (nodes || []).map(function (n) {
       var c = clone(n);
       delete c._dirty;
       return c;
     });
+
+    // Узлы, созданные локально и ещё не попавшие на сервер (офлайн-правки
+    // или правки во время синхронизации): не теряем их при обновлении с сервера.
+    var kept = [];
+    if (keepPendingCreates) {
+      var serverIds = {};
+      incoming.forEach(function (n) { serverIds[n.id] = true; });
+      state.nodes.forEach(function (n) {
+        if (!serverIds[n.id] && !nodeOnServer(n.id)) kept.push(clone(n));
+      });
+    }
+
+    state.nodes = incoming.concat(kept);
     state.synced = true;
     state.seeded = false;
-    if (!opts || opts.keepQueue !== true) {
+    if (!keepQueue) {
       queue = { seq: 0, ops: [] };
     }
     persist();
     notify('replace', { count: state.nodes.length });
+  }
+
+  // ---------- Поддержка синхронизации (этап 4, вызывает app.js) ----------
+
+  /**
+   * Локальный id -> серверный UUID: меняет id узла и parentId его детей,
+   * а также переписывает операции очереди (nodeId и payload.parentId),
+   * которые ссылаются на старый id.
+   */
+  function remapLocalId(oldId, newId) {
+    var node = findNode(oldId);
+    if (!node) fail('not_found', 'Узел для замены id не найден: ' + oldId);
+    node.id = newId;
+    state.nodes.forEach(function (n) {
+      if (n.parentId === oldId) n.parentId = newId;
+    });
+    queue.ops.forEach(function (op) {
+      if (op.nodeId === oldId) op.nodeId = newId;
+      if (op.payload && op.payload.parentId === oldId) op.payload.parentId = newId;
+    });
+    persist();
+    notify('remap', { oldId: oldId, newId: newId });
+  }
+
+  /**
+   * Вставить/обновить узел каноничными данными сервера
+   * (после успешного create/update): поля заменяются целиком,
+   * флаг _dirty снимается.
+   */
+  function applyServerNode(serverNode) {
+    var clean = clone(serverNode);
+    delete clean._dirty;
+    var existing = findNode(clean.id);
+    if (existing) {
+      state.nodes[state.nodes.indexOf(existing)] = clean;
+    } else {
+      state.nodes.push(clean);
+    }
+    persist();
+    notify('update', { node: clone(clean) });
+  }
+
+  /** Убрать узел и его поддерево локально, не трогая очередь (узел исчез с сервера). */
+  function removeNodeLocally(id) {
+    var node = findNode(id);
+    if (!node) return 0;
+    var subtree = [id].concat(descendantIds(id));
+    var set = {};
+    subtree.forEach(function (x) { set[x] = true; });
+    state.nodes = state.nodes.filter(function (n) { return !set[n.id]; });
+    persist();
+    notify('delete', { id: id, removed: subtree.length });
+    return subtree.length;
+  }
+
+  /**
+   * Живая (не копия) операция очереди по seq. Нужна sync-механике:
+   * пока PATCH летит по сети, пользователь может править узел снова —
+   * queueUpdate объединит правку в ту же операцию, и по live.payload
+   * видно, изменилась ли нагрузка во время запроса.
+   */
+  function opBySeq(seq) {
+    var idx = findOpIndexBySeq(seq);
+    return idx >= 0 ? queue.ops[idx] : null;
+  }
+
+  /** Операция отправлена и нагрузка не менялась в полёте — снять её с очереди. */
+  function dropOpBySeq(seq) {
+    var idx = findOpIndexBySeq(seq);
+    if (idx >= 0) {
+      queue.ops.splice(idx, 1);
+      persist();
+    }
+  }
+
+  /**
+   * Операция отправлена, но узел правили в полёте: операция остаётся,
+   * а её базой для следующей отправки становится свежая версия сервера.
+   */
+  function setOpBase(seq, updatedAt) {
+    var op = opBySeq(seq);
+    if (op) {
+      op.baseUpdatedAt = updatedAt;
+      persist();
+    }
+  }
+
+  /**
+   * Офлайн-узел создан на сервере, но правки продолжали приходить:
+   * create превращаем в update, иначе следующий прогон создал бы дубликат.
+   */
+  function convertCreateToUpdate(seq, baseUpdatedAt) {
+    var op = opBySeq(seq);
+    if (op && op.type === 'create') {
+      op.type = 'update';
+      op.baseUpdatedAt = baseUpdatedAt;
+      persist();
+    }
+  }
+
+  /** Сброс локальных данных при входе: после логина дерево берётся с сервера. */
+  function resetForLogin() {
+    state.nodes = [];
+    state.synced = false;
+    state.seeded = false;
+    state.lastSyncAt = null;
+    queue = { seq: 0, ops: [] };
+    persist();
+    notify('reset', {});
+  }
+
+  function setSyncTime(stamp) {
+    state.lastSyncAt = stamp || null;
+    persist();
   }
 
   // ---------- Подписки ----------
@@ -518,7 +666,7 @@
   // ---------- Экспорт ----------
 
   global.PlanStore = {
-    version: 'stage2',
+    version: 'stage4',
 
     /** Загрузить кэш или посеять демо-данные. Вызывать один раз при старте. */
     init: function () {
@@ -554,7 +702,19 @@
     deleteNode: deleteNode,
     replaceAll: replaceAll,
 
-    /** Очередь несинхронизированных операций (для индикатора и этапа 4). */
+    // синхронизация
+    remapLocalId: remapLocalId,
+    applyServerNode: applyServerNode,
+    removeNodeLocally: removeNodeLocally,
+    opBySeq: opBySeq,
+    dropOpBySeq: dropOpBySeq,
+    setOpBase: setOpBase,
+    convertCreateToUpdate: convertCreateToUpdate,
+    resetForLogin: resetForLogin,
+    setSyncTime: setSyncTime,
+    lastSyncAt: function () { return state.lastSyncAt; },
+
+    /** Очередь несинхронизированных операций (копии, для снимка и индикатора). */
     pendingOps: function () {
       return queue.ops.map(function (op) {
         return Object.assign({}, op, {
