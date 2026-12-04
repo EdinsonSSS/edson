@@ -34,6 +34,11 @@
 
 * { box-sizing: border-box; }
 
+/* Атрибут hidden обязан побеждать любые display-правила: без этого
+   .login-screen { display:flex } перебивает hidden, форма «Вход»
+   остаётся на экране, и приложение рендерится под ней. */
+[hidden] { display: none !important; }
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
