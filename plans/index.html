@@ -9,6 +9,7 @@
   <script src="../menu.js" defer></script>
   <!-- Страница планов -->
   <link rel="stylesheet" href="styles.css">
+  <script src="store.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -37,7 +38,7 @@
 
     <!-- Основной интерфейс -->
     <div id="app-shell" class="app-shell" hidden>
-      <p class="demo-banner">Этап 1: каркас интерфейса с демонстрационными данными. Сохранение будет подключено на этапах 2–4.</p>
+      <p class="demo-banner">Этап 2: изменения сохраняются в этом браузере (localStorage), отправка на сервер — на этапе 4. <span id="pending-count" class="pending-count"></span></p>
 
       <button type="button" id="tree-toggle" class="btn tree-toggle">Дерево планов</button>
 
@@ -46,7 +47,10 @@
         <aside class="panel panel-tree" id="tree-panel">
           <div class="panel-header">
             <h2>Планы</h2>
-            <button type="button" class="btn btn-small" id="tree-add-task">+ Задача</button>
+            <div class="panel-actions">
+              <button type="button" class="btn btn-small" id="tree-add-branch">+ Направление</button>
+              <button type="button" class="btn btn-small" id="tree-add-task">+ Задача</button>
+            </div>
           </div>
           <ul id="tree" class="tree" aria-label="Дерево планов"></ul>
         </aside>

@@ -1,60 +1,66 @@
 (function () {
   'use strict';
 
-  // ==================== Демо-данные этапа 1 ====================
-  // На этапах 2–4 данные придут из GET /api/plans и будут жить в store.js
-  // с офлайн-кэшем и очередью изменений.
+  // ==================== Этап 2: данные живут в PlanStore ====================
+  // Дерево кэшируется в localStorage, изменения сохраняются локально
+  // и ставятся в очередь операций; отправка на API — этап 4.
 
-  function dateStr(offsetDays) {
-    const d = new Date();
-    d.setDate(d.getDate() + (offsetDays || 0));
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return y + '-' + m + '-' + day;
-  }
-
-  let nodes = [
-    { id: 'root-personal', parentId: null, kind: 'root', title: 'Личное', status: 'active', dueDate: null, remindAt: null, sortOrder: 0 },
-    { id: 'root-work', parentId: null, kind: 'root', title: 'Работа', status: 'active', dueDate: null, remindAt: null, sortOrder: 1 },
-    { id: 'b-garden', parentId: 'root-personal', kind: 'branch', title: 'Огород', status: 'active', dueDate: null, remindAt: null, sortOrder: 0 },
-    { id: 'b-finance', parentId: 'root-personal', kind: 'branch', title: 'Финансы', status: 'active', dueDate: null, remindAt: null, sortOrder: 1 },
-    { id: 'b-salary', parentId: 'root-work', kind: 'branch', title: 'Зарплата и вклады', status: 'active', dueDate: null, remindAt: null, sortOrder: 0 },
-    { id: 't-seeds', parentId: 'b-garden', kind: 'task', title: 'Купить семена на весну', status: 'active', dueDate: dateStr(3), remindAt: null, sortOrder: 0 },
-    { id: 't-seedlings', parentId: 'b-garden', kind: 'task', title: 'Высадить рассаду', status: 'active', dueDate: dateStr(-2), remindAt: null, sortOrder: 1 },
-    { id: 't-compost', parentId: 'b-garden', kind: 'task', title: 'Приготовить компост', status: 'done', dueDate: dateStr(-10), remindAt: null, sortOrder: 2 },
-    { id: 't-deposit', parentId: 'b-finance', kind: 'task', title: 'Проверить ставки по вкладам', status: 'active', dueDate: dateStr(6), remindAt: null, sortOrder: 0 },
-    { id: 't-insurance', parentId: 'b-finance', kind: 'task', title: 'Продлить страховку', status: 'active', dueDate: null, remindAt: null, sortOrder: 1 },
-    { id: 't-budget', parentId: 'b-salary', kind: 'task', title: 'Свести бюджет на месяц', status: 'active', dueDate: dateStr(0), remindAt: null, sortOrder: 0 },
-    { id: 't-index', parentId: 'b-salary', kind: 'task', title: 'Обновить таблицу индексации', status: 'active', dueDate: dateStr(14), remindAt: null, sortOrder: 1 }
-  ];
-
-  const expanded = new Set(['root-personal', 'root-work', 'b-garden', 'b-salary']);
-  let selectedId = null;
-  let toastTimer = null;
-
+  const UI_KEY = 'plans.ui.v1'; // раскрытые узлы и выбранный элемент
   const KIND_LABELS = { root: 'Раздел', branch: 'Направление', task: 'Задача' };
 
   const $ = (id) => document.getElementById(id);
 
+  let selectedId = null;
+  const expanded = new Set();
+  let toastTimer = null;
+
+  // ---------- UI-состояние (раскрытые узлы, выбор) ----------
+
+  function loadUi() {
+    try {
+      const raw = localStorage.getItem(UI_KEY);
+      if (!raw) return;
+      const ui = JSON.parse(raw);
+      (ui.expanded || []).forEach(function (id) { expanded.add(id); });
+      selectedId = ui.selectedId || null;
+    } catch (e) { /* повреждённый кэш UI — не страшно */ }
+  }
+
+  function saveUi() {
+    try {
+      localStorage.setItem(UI_KEY, JSON.stringify({
+        expanded: Array.from(expanded),
+        selectedId: selectedId
+      }));
+    } catch (e) { /* ignore */ }
+  }
+
+  // ---------- Помощники ----------
+
   function byId(id) {
-    return nodes.find(function (n) { return n.id === id; }) || null;
+    return PlanStore.byId(id);
   }
 
   function childrenOf(parentId) {
-    return nodes
-      .filter(function (n) { return n.parentId === parentId; })
-      .sort(function (a, b) {
-        return (a.sortOrder - b.sortOrder) || a.title.localeCompare(b.title, 'ru');
-      });
+    return PlanStore.childrenOf(parentId);
+  }
+
+  function todayStr() {
+    const d = new Date();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + day;
   }
 
   function dueOffset(due) {
-    const today = dateStr(0);
-    if (due < today) return -1;   // просрочено
-    if (due === today) return 0;  // сегодня
-    if (due <= dateStr(7)) return 1; // на неделе
-    return 2;                     // дальше
+    const today = todayStr();
+    if (due < today) return -1;      // просрочено
+    if (due === today) return 0;     // сегодня
+    const d = new Date();
+    d.setDate(d.getDate() + 7);
+    const week = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    if (due <= week) return 1;       // на неделе
+    return 2;                        // дальше
   }
 
   function dueClass(due, status) {
@@ -95,7 +101,7 @@
     toastTimer = setTimeout(function () { el.remove(); }, 4000);
   }
 
-  // ==================== Дерево ====================
+  // ---------- Дерево ----------
 
   function renderTree() {
     const treeEl = $('tree');
@@ -161,13 +167,15 @@
     } else {
       expanded.add(id);
     }
+    saveUi();
     renderTree();
   }
 
-  // ==================== Редактор ====================
+  // ---------- Редактор ----------
 
   function selectNode(id) {
     selectedId = id;
+    saveUi();
     renderTree();
     renderCurrentTasks();
 
@@ -177,8 +185,23 @@
       panel.classList.remove('is-drawer-open');
     }
 
-    const node = byId(id);
-    if (!node) return;
+    refreshEditor();
+  }
+
+  /** Синхронизировать редактор с выбранным узлом (или закрыть, если узел исчез). */
+  function refreshEditor() {
+    const node = selectedId ? byId(selectedId) : null;
+    if (!node) {
+      if (selectedId) { // узел удалён — запоминаем и перерисовываем дерево
+        selectedId = null;
+        saveUi();
+        renderTree();
+        renderCurrentTasks();
+      }
+      $('editor-empty').hidden = false;
+      $('editor-form').hidden = true;
+      return;
+    }
 
     $('editor-empty').hidden = true;
     const form = $('editor-form');
@@ -200,7 +223,7 @@
     $('field-remind').disabled = !isTask;
   }
 
-  // ==================== Текущие задачи ====================
+  // ---------- Текущие задачи ----------
 
   function renderCurrentTasks() {
     const groups = [
@@ -210,7 +233,7 @@
       { key: 'none', title: 'Без срока', cls: '', items: [] }
     ];
 
-    nodes.forEach(function (n) {
+    PlanStore.getAll().forEach(function (n) {
       if (n.kind !== 'task' || n.status !== 'active') return;
       if (!n.dueDate) {
         groups[3].items.push(n);
@@ -264,45 +287,106 @@
     });
   }
 
-  // ==================== Обработчики ====================
+  /** Индикатор несинхронизированных изменений в шапке. */
+  function renderPending() {
+    const n = PlanStore.pendingCount();
+    const el = $('pending-count');
+    if (el) el.textContent = n ? 'Несинхронизированных изменений: ' + n + '.' : '';
+  }
+
+  function renderAll() {
+    renderTree();
+    renderCurrentTasks();
+    renderPending();
+    refreshEditor();
+  }
+
+  // ---------- Обработчики ----------
+
+  function parentForNewNode() {
+    const target = selectedId ? byId(selectedId) : null;
+    if (!target) {
+      showNotice('Сначала выберите раздел или направление в дереве.');
+      return null;
+    }
+    // Задача — лист: новая задача пойдёт в её ветку
+    const parentId = target.kind === 'task' ? target.parentId : target.id;
+    if (!parentId) {
+      showNotice('Не найден родительский узел.');
+      return null;
+    }
+    return parentId;
+  }
+
+  function saveCurrent() {
+    if (!selectedId) return;
+    const node = byId(selectedId);
+    if (!node) return;
+    try {
+      PlanStore.updateNode(selectedId, {
+        title: $('field-title').value,
+        status: $('field-status').value,
+        dueDate: $('field-due').value || null,
+        remindAt: $('field-remind').value || null
+      });
+      showNotice('Сохранено локально. Синхронизация с сервером — на этапе 4.');
+    } catch (err) {
+      showNotice(err.message || 'Не удалось сохранить.');
+    }
+  }
+
+  function deleteCurrent() {
+    const node = selectedId ? byId(selectedId) : null;
+    if (!node) return;
+    if (node.kind === 'root') {
+      showNotice('Корневой раздел удалить нельзя.');
+      return;
+    }
+    if (!window.confirm('Удалить «' + node.title + '»? Вложенные узлы будут удалены вместе с ним.')) return;
+    try {
+      const res = PlanStore.deleteNode(node.id);
+      showNotice('Удалено узлов: ' + res.removed + ' (локально).');
+    } catch (err) {
+      showNotice(err.message || 'Не удалось удалить.');
+    }
+  }
 
   function bindEvents() {
-    $('btn-save').addEventListener('click', function () {
-      showNotice('Этап 2–4: сохранение через /api/plans/nodes будет подключено позже.');
-    });
+    $('btn-save').addEventListener('click', saveCurrent);
+    $('btn-delete').addEventListener('click', deleteCurrent);
 
-    $('btn-delete').addEventListener('click', function () {
-      showNotice('Этап 2–4: удаление через /api/plans/nodes/{id} будет подключено позже.');
+    // Enter в полях редактора = «Сохранить» (иначе форма перезагрузила бы страницу)
+    $('editor-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      saveCurrent();
     });
 
     $('tree-add-task').addEventListener('click', function () {
-      const target = selectedId ? byId(selectedId) : null;
-      let parentId = null;
-      if (target) {
-        if (target.kind === 'root' || target.kind === 'branch') {
-          parentId = target.id;
-        } else {
-          parentId = target.parentId; // задача: добавляем в её ветку
-        }
+      const parentId = parentForNewNode();
+      if (!parentId) return;
+      try {
+        const node = PlanStore.createNode({ parentId: parentId, kind: 'task', title: 'Новая задача' });
+        expanded.add(parentId);
+        saveUi();
+        selectNode(node.id);
+        showNotice('Задача добавлена (локально, уйдёт на сервер на этапе 4).');
+      } catch (err) {
+        showNotice(err.message || 'Не удалось создать задачу.');
       }
-      if (!parentId) {
-        showNotice('Сначала выберите раздел или направление в дереве.');
-        return;
+    });
+
+    $('tree-add-branch').addEventListener('click', function () {
+      const parentId = parentForNewNode();
+      if (!parentId) return;
+      try {
+        const node = PlanStore.createNode({ parentId: parentId, kind: 'branch', title: 'Новое направление' });
+        expanded.add(parentId);
+        saveUi();
+        selectNode(node.id);
+        showNotice('Направление добавлено (локально, уйдёт на сервер на этапе 4).');
+      } catch (err) {
+        showNotice(err.message || 'Не удалось создать направление.');
       }
-      const node = {
-        id: 'demo-' + Date.now(),
-        parentId: parentId,
-        kind: 'task',
-        title: 'Новая задача',
-        status: 'active',
-        dueDate: null,
-        remindAt: null,
-        sortOrder: childrenOf(parentId).length
-      };
-      nodes.push(node);
-      expanded.add(parentId);
-      selectNode(node.id);
-      showNotice('Задача добавлена локально (демо, не сохраняется).');
     });
 
     $('tree-toggle').addEventListener('click', function () {
@@ -320,13 +404,21 @@
   // ==================== Инициализация ====================
 
   function init() {
-    // Этап 1: сразу показываем каркас с демо-данными.
-    // На этапе 4 здесь будет проверка сохранённого токена и экран входа.
+    loadUi();
+    const info = PlanStore.init();
+    PlanStore.subscribe(function () { renderAll(); });
+
+    // Этап 2: вход ещё не подключён — сразу показываем интерфейс.
+    if (!selectedId || !byId(selectedId)) selectedId = null;
+
     $('login-screen').hidden = true;
     $('app-shell').hidden = false;
     bindEvents();
-    renderTree();
-    renderCurrentTasks();
+    renderAll();
+
+    if (info.seeded) {
+      showNotice('Демонстрационные данные. Изменения сохраняются в этом браузере.');
+    }
   }
 
   if (document.readyState === 'loading') {
