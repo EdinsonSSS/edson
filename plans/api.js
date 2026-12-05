@@ -4,8 +4,10 @@
   /**
    * PlansApi — тонкий HTTP-клиент API «Будущих планов» (этап 4).
    *
-   * - Все запросы идут на тот же origin: /api/index.php?route=... («план D»),
-   *   поэтому CORS не нужен.
+   * - Основной адрес API — ediai.ru. На своём домене запросы идут на
+   *   относительный путь /api/index.php?route=... («план D», same-origin);
+   *   на статичных зеркалах (GitHub Pages и др.) — на абсолютный адрес
+   *   https://ediai.ru/api/index.php?route=... через CORS-allow-list сервера.
    * - Токен хранится в localStorage (plans.auth.v1) и передаётся заголовком
    *   Authorization: Bearer (nginx его пробрасывает; ?token= не используется —
    *   он попадал бы в логи веб-сервера).
@@ -16,11 +18,15 @@
    */
 
   var AUTH_KEY = 'plans.auth.v1';
-  // В браузере — относительный путь (API на том же origin, CORS не нужен);
-  // вне браузера (тесты в Node) — абсолютный адрес живого сервера.
-  var BASE = (typeof global.location === 'object' && global.location !== null)
+  // На своём домене (ediai.ru и поддомены) — относительный путь (same-origin);
+  // везде (зеркала GitHub Pages, тесты в Node) — абсолютный адрес живого сервера.
+  var API_HOST = 'https://ediai.ru';
+  var pageHost = (typeof global.location === 'object' && global.location !== null)
+    ? String(global.location.hostname)
+    : '';
+  var BASE = /(^|\.)ediai\.ru$/.test(pageHost)
     ? '/api/index.php?route='
-    : 'https://ediai.ru/api/index.php?route=';
+    : API_HOST + '/api/index.php?route=';
   var DEFAULT_TIMEOUT_MS = 15000;
 
   function ApiError(status, code, message, serverNode) {
