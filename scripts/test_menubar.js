@@ -3,7 +3,8 @@
 // - renderBar: без токена плашка скрыта, с токеном видна и показывает
 //   «имя · статус»;
 // - sync.js определяет поддержку note по GET /plans (все узлы с полем);
-// - контракт index.html/styles.css: textarea описания, подсказка дат,
+// - контракт index.html/styles.css: textarea описания, блок дат в одной
+//   строке (только у задач), «Текущие задачи» слева под деревом,
 //   стили плашки в меню (десктоп + мобильная строка).
 // Запуск: node scripts/test_menubar.js (из корня репо или песочницы)
 'use strict';
@@ -31,9 +32,9 @@ function makeEl(tag) {
   return el;
 }
 
-const ids = ['editor-empty', 'editor-form', 'editor-kind', 'editor-heading',
+const ids = ['editor-empty', 'editor-form', 'date-fields',
   'field-title', 'field-status', 'field-due', 'field-remind', 'field-note',
-  'dates-hint', 'editor-warn', 'btn-save', 'btn-delete', 'tree',
+  'editor-warn', 'btn-save', 'btn-delete', 'tree',
   'tree-add-task', 'tree-add-branch', 'sync-status', 'sync-bar', 'btn-sync',
   'btn-logout', 'app-shell', 'login-screen', 'login-form', 'login-username',
   'login-password', 'login-remember', 'login-submit', 'login-error',
@@ -148,7 +149,15 @@ const run = async () => {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert(html.includes('id="sync-bar"'), 'index.html: у плашки есть id="sync-bar"');
   assert(html.includes('<textarea id="field-note"'), 'index.html: textarea описания');
-  assert(html.includes('id="dates-hint"'), 'index.html: подсказка про даты');
+  assert(html.includes('id="date-fields"'), 'index.html: блок дат в одной строке (id="date-fields")');
+  assert(!html.includes('editor-heading') && !html.includes('kind-badge'),
+    'index.html: верхняя строчка «Задача — название» убрана');
+  assert(!html.includes('dates-hint'),
+    'index.html: подсказка про даты убрана (блок дат скрывается целиком)');
+  assert(html.includes('class="left-column"') &&
+    html.indexOf('id="tree-panel"') < html.indexOf('id="current-panel"') &&
+    html.indexOf('id="current-panel"') < html.indexOf('id="editor-panel"'),
+    'index.html: «Текущие задачи» слева под деревом, редактор справа');
 
   // ---------- 6. Контракт styles.css ----------
   const css = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
@@ -156,7 +165,8 @@ const run = async () => {
   assert(css.includes('order: 4') && css.includes('flex: 1 0 100%'),
     'styles.css: на мобильном плашка — отдельная строка под меню');
   assert(css.includes('#editor-form textarea'), 'styles.css: стили textarea описания');
-  assert(css.includes('.dates-hint'), 'styles.css: стиль подсказки про даты');
+  assert(css.includes('.field-row') && css.includes('.left-column'),
+    'styles.css: строка дат в две колонки и левая колонка с задачами');
 
   PlansSync.stopPeriodic();
   console.log(fails ? '\nЕСТЬ ПРОВАЛЫ: ' + fails : '\nВСЕ ПРОВЕРКИ ПРОЙДЕНЫ');

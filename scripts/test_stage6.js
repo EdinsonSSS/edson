@@ -38,8 +38,8 @@ function makeEl(tag) {
 
 const els = {};
 ['btn-save', 'btn-delete', 'field-due', 'field-remind', 'editor-warn',
-  'editor-form', 'editor-empty', 'editor-kind', 'editor-heading',
-  'field-title', 'field-status', 'field-note', 'dates-hint', 'current-groups',
+  'editor-form', 'editor-empty', 'date-fields',
+  'field-title', 'field-status', 'field-note', 'current-groups',
   'tasks-search', 'tasks-section', 'tasks-status' // этап 7
 ].forEach((id) => { els[id] = makeEl('div'); });
 
