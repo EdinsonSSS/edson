@@ -12,6 +12,12 @@
    * - Валидация повторяет правила сервера (edson-api/src/plans.php):
    *   задачи — листья, корни нельзя удалять и перемещать,
    *   dueDate/remindAt — только задачам, заголовок до 255 символов.
+   * - note (описание) — правка от 6.12.2026: пока сервер не подтвердил
+   *   поддержку поля (GET /plans возвращает note у узлов), описание
+   *   живёт только локально и в очередь не попадает; после первого
+   *   подтверждения setServerNoteSupport(true) ставит в очередь
+   *   note-обновления уже известных узлов. Если сервер вдруг отклонит
+   *   note с 422, sync.js откатывает поддержку и правка остаётся локальной.
    * - Методы для синхронизации: opBySeq/dropOpBySeq/setOpBase/
    *   convertCreateToUpdate (живые операции очереди), remapLocalId
    *   (локальный id -> серверный UUID), applyServerNode, removeNodeLocally,
@@ -27,6 +33,7 @@
 
   var STATUSES = ['active', 'done'];
   var CREATE_KINDS = ['branch', 'task']; // корни заданы заранее, создавать нельзя
+  var NOTE_MAX = 5000;                   // «Описание» узла, символы
   var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   var DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
   var REMIND_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/;
@@ -34,6 +41,7 @@
   var state = { nodes: [], synced: false, seeded: false, lastSyncAt: null };
   var queue = { seq: 0, ops: [] };
   var listeners = [];
+  var noteSupport = false; // сервер подтверждил поле note в GET /plans
 
   // ---------- Утилиты ----------
 
@@ -145,6 +153,17 @@
     return value.slice(0, 16);
   }
 
+  /** Описание узла: переносы строк сохраняются; пустое/пробельное — null. */
+  function checkNote(raw) {
+    if (raw === null || raw === undefined) return null;
+    var value = String(raw).replace(/\r\n/g, '\n').trim();
+    if (value === '') return null;
+    if (value.length > NOTE_MAX) {
+      fail('validation', 'Описание — до ' + NOTE_MAX + ' символов.');
+    }
+    return value;
+  }
+
   // ---------- Поиск по дереву ----------
 
   function findNode(id) {
@@ -219,9 +238,9 @@
     queue.ops = queue.ops.filter(function (op) { return !set[op.nodeId]; });
   }
 
-  function queueCreate(node) {
-    if (findOpIndex(node.id) >= 0) return; // операция на этот узел уже в очереди
-    insertOp('create', node.id, {
+  /** Полезная нагрузка create/update для сервера; note — только при поддержке. */
+  function nodeServerPayload(node) {
+    var payload = {
       parentId: node.parentId,
       kind: node.kind,
       title: node.title,
@@ -229,7 +248,14 @@
       dueDate: node.dueDate,
       remindAt: node.remindAt,
       sortOrder: node.sortOrder
-    });
+    };
+    if (noteSupport) payload.note = node.note || null;
+    return payload;
+  }
+
+  function queueCreate(node) {
+    if (findOpIndex(node.id) >= 0) return; // операция на этот узел уже в очереди
+    insertOp('create', node.id, nodeServerPayload(node));
   }
 
   /**
@@ -308,6 +334,7 @@
         parentId: parentId,
         kind: kind,
         title: title,
+        note: null,
         status: status || 'active',
         dueDate: dueDate || null,
         remindAt: null,
@@ -348,6 +375,11 @@
       try {
         var parsed = JSON.parse(rawState);
         if (parsed && Array.isArray(parsed.nodes)) {
+          // Кэш старой версии без note/kind — досыпаем значения по умолчанию
+          parsed.nodes.forEach(function (n) {
+            if (n.note === undefined) n.note = null;
+            if (n.kind === undefined && n.id && n.id.indexOf('root-') === 0) n.kind = 'root';
+          });
           state.nodes = parsed.nodes;
           state.synced = !!parsed.synced;
           state.lastSyncAt = parsed.lastSyncAt || null;
@@ -394,6 +426,7 @@
     var status = opts.status === undefined ? 'active' : checkStatus(opts.status);
     var dueDate = checkDueDate(opts.dueDate, kind);
     var remindAt = checkRemindAt(opts.remindAt, kind);
+    var note = checkNote(opts.note);
 
     var ts = nowStamp();
     var node = {
@@ -401,6 +434,7 @@
       parentId: parentId,
       kind: kind,
       title: title,
+      note: note,
       status: status,
       dueDate: dueDate,
       remindAt: remindAt,
@@ -423,7 +457,8 @@
     patch = patch || {};
     // Версия, которую знает сервер (для локальных узлов совпадает с локальным штампом)
     var baseUpdatedAt = node.updatedAt;
-    var changed = {};
+    var changed = {};      // поля, уходящие на сервер
+    var localOnly = false; // правки, которые сервер пока не принимает (note)
 
     if (patch.parentId !== undefined) {
       var newParent = (patch.parentId === null || patch.parentId === '') ? null : String(patch.parentId);
@@ -459,13 +494,32 @@
       var r = checkRemindAt(patch.remindAt, node.kind);
       if (r !== node.remindAt) changed.remindAt = r;
     }
+    // Описание: пока сервер не подтвердил поддержку поля, правка остаётся
+    // локальной и очередь операций не трогает (иначе 422 сняло бы узел).
+    if (patch.note !== undefined) {
+      var nt = checkNote(patch.note);
+      if (nt !== node.note) {
+        if (noteSupport) {
+          changed.note = nt;
+        } else {
+          node.note = nt;
+          localOnly = true;
+        }
+      }
+    }
     if (patch.sortOrder !== undefined && changed.parentId === undefined) {
       var so = Math.max(0, Math.round(+patch.sortOrder || 0));
       if (so !== node.sortOrder) changed.sortOrder = so;
     }
 
     if (Object.keys(changed).length === 0) {
-      return clone(node); // реальных изменений нет — очередь не трогаем
+      if (localOnly) {
+        node.updatedAt = nowStamp();
+        node._dirty = true;
+        persist();
+        notify('update', { node: clone(node) });
+      }
+      return clone(node); // серверных изменений нет — очередь не трогаем
     }
 
     Object.keys(changed).forEach(function (k) { node[k] = changed[k]; });
@@ -499,9 +553,21 @@
     var keepQueue = !!(opts && opts.keepQueue);
     var keepPendingCreates = !!(opts && opts.keepPendingCreates);
 
+    // Локальные значения узлов: сервер мог ещё не знать поля note/kind —
+    // не теряем их при канонизации
+    var prev = {};
+    state.nodes.forEach(function (n) { prev[n.id] = n; });
+
     var incoming = (nodes || []).map(function (n) {
       var c = clone(n);
       delete c._dirty;
+      if (c.note === undefined) c.note = null;
+      if (c.kind === undefined) c.kind = null;
+      var old = prev[c.id];
+      if (old) {
+        if (c.kind === null && old.kind) c.kind = old.kind;
+        if (c.note === null && !('note' in n) && old.note) c.note = old.note;
+      }
       return c;
     });
 
@@ -556,8 +622,13 @@
   function applyServerNode(serverNode) {
     var clean = clone(serverNode);
     delete clean._dirty;
+    if (clean.note === undefined) clean.note = null;
+    if (clean.kind === undefined) clean.kind = null;
     var existing = findNode(clean.id);
     if (existing) {
+      // Сервер ещё не знает поле — локальные значения не теряем
+      if (clean.kind === null && existing.kind) clean.kind = existing.kind;
+      if (clean.note === null && !('note' in serverNode) && existing.note) clean.note = existing.note;
       state.nodes[state.nodes.indexOf(existing)] = clean;
     } else {
       state.nodes.push(clean);
@@ -633,6 +704,34 @@
     queue = { seq: 0, ops: [] };
     persist();
     notify('reset', {});
+  }
+
+  // ---------- Поддержка поля note на сервере (правка 6.12.2026) ----------
+
+  /**
+   * sync.js вызывает после каждого GET /plans: note считается поддержанным,
+   * только если сервер вернул это поле у ВСЕХ узлов. Первый перевод флага
+   * в true ставит в очередь note-обновления уже известных серверу узлов.
+   */
+  function setServerNoteSupport(supported) {
+    supported = !!supported;
+    if (supported === noteSupport) return;
+    noteSupport = supported;
+    if (supported) queuePendingNotes();
+  }
+
+  function serverNoteSupport() {
+    return noteSupport;
+  }
+
+  /** Поставить в очередь описания серверных узлов, которых сервер ещё не видел. */
+  function queuePendingNotes() {
+    state.nodes.forEach(function (n) {
+      if (n.note && nodeOnServer(n.id) && findOpIndex(n.id) < 0) {
+        insertOp('update', n.id, { note: n.note }, n.updatedAt);
+      }
+    });
+    persist();
   }
 
   function setSyncTime(stamp) {
@@ -713,6 +812,8 @@
     resetForLogin: resetForLogin,
     setSyncTime: setSyncTime,
     lastSyncAt: function () { return state.lastSyncAt; },
+    serverNoteSupport: serverNoteSupport,
+    setServerNoteSupport: setServerNoteSupport,
 
     /** Очередь несинхронизированных операций (копии, для снимка и индикатора). */
     pendingOps: function () {
