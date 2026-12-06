@@ -1,8 +1,8 @@
 // Смоук-тест правки 1 (6.12.2026): поля дат при создании узлов.
-// - новая ЗАДАЧА: «Дата исполнения» и «Напоминание» активны сразу,
-//   подсказка про даты скрыта, фокус сразу в названии;
-// - новое НАПРАВЛЕНИЕ / РАЗДЕЛ: даты закрыты (сервер принимает даты
-//   только у задач), но вместо «молчаливых» disabled — видимая подсказка;
+// - новая ЗАДАЧА: блок дат («Дата исполнения» + «Напоминание») виден
+//   сразу, поля активны, фокус сразу в названии;
+// - новое НАПРАВЛЕНИЕ / РАЗДЕЛ: блок дат скрыт ЦЕЛИКОМ (правка 6.12:
+//   поля дат убраны из их форм), значения дат сброшены;
 // - ответ сервера без kind/note не ломает редактор (сохраняем локальные).
 // Запуск: node scripts/test_fix_dates.js (из корня репо или песочницы)
 'use strict';
@@ -29,9 +29,9 @@ function makeEl(tag) {
   return el;
 }
 
-const ids = ['editor-empty', 'editor-form', 'editor-kind', 'editor-heading',
+const ids = ['editor-empty', 'editor-form', 'date-fields',
   'field-title', 'field-status', 'field-due', 'field-remind', 'field-note',
-  'dates-hint', 'editor-warn', 'btn-save', 'btn-delete', 'tree',
+  'editor-warn', 'btn-save', 'btn-delete', 'tree',
   'tree-add-task', 'tree-add-branch', 'sync-status', 'btn-sync', 'app-shell',
   'login-screen', 'login-form', 'login-username', 'login-password',
   'login-remember', 'login-submit', 'login-error', 'tree-toggle',
@@ -105,26 +105,26 @@ selectedId = 'b-garden';
 PlansEditor.refresh();
 const taskId = clickPanel('tree-add-task');
 assert(!!taskId && taskId !== 'b-garden', 'клик «+ Задача»: узел создан и выбран');
-assert(els['field-due'].disabled === false, 'новая задача: «Дата исполнения» активна');
-assert(els['field-remind'].disabled === false, 'новая задача: «Напоминание» активно');
-assert(els['dates-hint'].hidden === true, 'новая задача: подсказка про даты скрыта');
+assert(els['date-fields'].hidden === false, 'новая задача: блок дат виден');
+assert(els['field-due'].disabled === false && els['field-remind'].disabled === false,
+  'новая задача: поля дат активны');
 assert(els['field-title'].focused === true, 'создание: фокус сразу в поле названия');
 assert(els['field-note'].disabled === false, 'описание доступно у задачи');
 
-// ---------- 2. Новое НАПРАВЛЕНИЕ: даты закрыты, но подсказка видна ----------
+// ---------- 2. Новое НАПРАВЛЕНИЕ: блок дат скрыт целиком ----------
 selectedId = 'root-personal';
 PlansEditor.refresh();
 els['field-title'].focused = false;
 clickPanel('tree-add-branch');
-assert(els['field-due'].disabled === true, 'новое направление: даты закрыты (валидация сервера)');
-assert(els['dates-hint'].hidden === false, 'новое направление: видна подсказка «даты — только задачам»');
+assert(els['date-fields'].hidden === true, 'новое направление: блок дат скрыт целиком');
+assert(els['field-due'].value === '' && els['field-remind'].value === '',
+  'новое направление: значения дат сброшены (не уйдут при сохранении)');
 assert(els['field-note'].disabled === false, 'описание доступно у направления');
 
 // ---------- 3. РАЗДЕЛ: то же, описание доступно ----------
 selectedId = 'root-work';
 PlansEditor.refresh();
-assert(els['field-due'].disabled === true && els['dates-hint'].hidden === false,
-  'раздел: даты закрыты, подсказка видна');
+assert(els['date-fields'].hidden === true, 'раздел: блок дат скрыт целиком');
 assert(els['field-note'].disabled === false, 'описание доступно у раздела');
 
 // ---------- 4. Ответ сервера без kind/note не ломает редактор ----------
@@ -135,7 +135,7 @@ delete weird.note;
 PlanStore.applyServerNode(weird);
 PlansEditor.refresh();
 assert(PlanStore.byId(taskId).kind === 'task', 'applyServerNode без kind: вид сохранён');
-assert(els['field-due'].disabled === false, 'applyServerNode без kind: даты у задачи остались активны');
+assert(els['date-fields'].hidden === false, 'applyServerNode без kind: блок дат у задачи остался виден');
 
 const brId = PlanStore.getAll().find(function (n) {
   return n.kind === 'branch' && n.title === 'Новое направление';
