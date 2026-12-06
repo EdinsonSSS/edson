@@ -6,9 +6,9 @@
    *
    * - refresh() синхронизирует поля с выбранным узлом; пока пользователь
    *   печатает, фоновое обновление дерева поля не затирает.
-   * - Дата исполнения и напоминание доступны только задачам (зеркало
-   *   валидации сервера edson-api/src/plans.php); у разделов и направлений
-   *   поля закрыты с подсказкой «dates-hint».
+   * - Дата исполнения и напоминание — только у задач (зеркало валидации
+   *   сервера edson-api/src/plans.php); у разделов и направлений блок дат
+   *   скрыт целиком (правка 6.12.2026: поля дат убраны из их форм).
    * - Описание (note) — у всех видов узлов; пока сервер не подтвердил
    *   поддержку поля, PlanStore держит его локально (правка 6.12.2026).
    * - Этап 6: мягкая валидация — предупреждение «напоминание позже
@@ -58,11 +58,6 @@
     const wasHidden = form.hidden;
     form.hidden = false;
 
-    const kindBadge = $('editor-kind');
-    kindBadge.textContent = ctx.KIND_LABELS[node.kind] || node.kind;
-    kindBadge.dataset.kind = node.kind;
-    $('editor-heading').textContent = node.title;
-
     // Пользователь печатает — не перезатираем поля фоновым обновлением
     const active = document.activeElement;
     const userEditing = !wasHidden && form.contains(active) &&
@@ -75,12 +70,15 @@
       $('field-note').value = node.note || '';
     }
 
-    // Даты исполнения и напоминания — только задачам (валидация сервера:
-    // даты у направления/раздела дают 422). Остальным видам — подсказка.
+    // Даты — только задачам: у разделов и направлений блок скрыт целиком,
+    // значения сбрасываются, чтобы при сохранении не ушла дата от ранее
+    // выбранной задачи (валидация сервера: даты не у задач дают 422).
     const isTask = node.kind === 'task';
-    $('field-due').disabled = !isTask;
-    $('field-remind').disabled = !isTask;
-    $('dates-hint').hidden = isTask;
+    $('date-fields').hidden = !isTask;
+    if (!isTask) {
+      $('field-due').value = '';
+      $('field-remind').value = '';
+    }
     renderWarnings();
   }
 

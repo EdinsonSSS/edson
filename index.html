@@ -56,63 +56,24 @@
       <button type="button" id="tree-toggle" class="btn tree-toggle">Дерево планов</button>
 
       <div class="layout">
-        <!-- Левая колонка: дерево -->
-        <aside class="panel panel-tree" id="tree-panel">
-          <div class="panel-header">
-            <h2>Планы</h2>
-            <div class="panel-actions">
-              <button type="button" class="btn btn-small" id="tree-add-branch">+ Направление</button>
-              <button type="button" class="btn btn-small" id="tree-add-task">+ Задача</button>
+        <!-- Левая колонка: дерево планов, под ним — «Текущие задачи» -->
+        <div class="left-column">
+          <aside class="panel panel-tree" id="tree-panel">
+            <div class="panel-header">
+              <h2>Планы</h2>
+              <div class="panel-actions">
+                <button type="button" class="btn btn-small" id="tree-add-branch">+ Направление</button>
+                <button type="button" class="btn btn-small" id="tree-add-task">+ Задача</button>
+              </div>
             </div>
-          </div>
-          <ul id="tree" class="tree" aria-label="Дерево планов"></ul>
-        </aside>
-
-        <!-- Правая колонка: редактор + текущие задачи -->
-        <div class="right-column">
-          <section class="panel panel-editor" id="editor-panel">
-            <div id="editor-empty" class="editor-empty">Выберите узел в дереве слева</div>
-            <form id="editor-form" hidden>
-              <div class="editor-title-row">
-                <span id="editor-kind" class="kind-badge"></span>
-                <h2 id="editor-heading"></h2>
-              </div>
-              <label>Название
-                <input type="text" id="field-title" maxlength="255" required>
-              </label>
-              <label>Статус
-                <select id="field-status">
-                  <option value="active">В работе</option>
-                  <option value="done">Выполнено</option>
-                </select>
-              </label>
-              <label>Дата исполнения
-                <input type="date" id="field-due">
-              </label>
-              <label>Напоминание
-                <input type="datetime-local" id="field-remind">
-              </label>
-              <p id="dates-hint" class="dates-hint" hidden>
-                Даты исполнения и напоминание доступны только задачам.
-              </p>
-              <label>Описание
-                <textarea id="field-note" rows="4" maxlength="5000"
-                  placeholder="Подробное описание: что это, зачем, ссылки, шаги…"></textarea>
-              </label>
-              <!-- Этап 6: мягкая валидация — предупреждения, сохранение не блокируют -->
-              <p id="editor-warn" class="editor-warn" hidden></p>
-              <div class="editor-actions">
-                <button type="button" class="btn btn-primary" id="btn-save">Сохранить</button>
-                <button type="button" class="btn btn-danger" id="btn-delete">Удалить</button>
-              </div>
-            </form>
-          </section>
+            <ul id="tree" class="tree" aria-label="Дерево планов"></ul>
+          </aside>
 
           <section class="panel panel-current" id="current-panel">
             <div class="panel-header">
               <h2>Текущие задачи</h2>
             </div>
-            <!-- Этап 7: фильтры по разделу и статусу, поиск по названию -->
+            <!-- Этап 7: фильтры по разделу и статусу, поиск по названию и описанию -->
             <div class="tasks-filters">
               <input type="search" id="tasks-search" placeholder="Поиск по названию" aria-label="Поиск задач">
               <select id="tasks-section" aria-label="Фильтр по разделу"></select>
@@ -125,6 +86,41 @@
             <div id="current-groups"></div>
           </section>
         </div>
+
+        <!-- Правая колонка: редактор выбранного узла -->
+        <section class="panel panel-editor" id="editor-panel">
+          <div id="editor-empty" class="editor-empty">Выберите узел в дереве слева</div>
+          <form id="editor-form" hidden>
+            <label>Название
+              <input type="text" id="field-title" maxlength="255" required>
+            </label>
+            <label>Статус
+              <select id="field-status">
+                <option value="active">В работе</option>
+                <option value="done">Выполнено</option>
+              </select>
+            </label>
+            <!-- Даты — только задачам: у разделов и направлений блок скрыт целиком -->
+            <div class="field-row" id="date-fields">
+              <label>Дата исполнения
+                <input type="date" id="field-due">
+              </label>
+              <label>Напоминание
+                <input type="datetime-local" id="field-remind">
+              </label>
+            </div>
+            <label>Описание
+              <textarea id="field-note" rows="8" maxlength="5000"
+                placeholder="Подробное описание: что это, зачем, ссылки, шаги…"></textarea>
+            </label>
+            <!-- Этап 6: мягкая валидация — предупреждения, сохранение не блокируют -->
+            <p id="editor-warn" class="editor-warn" hidden></p>
+            <div class="editor-actions">
+              <button type="button" class="btn btn-primary" id="btn-save">Сохранить</button>
+              <button type="button" class="btn btn-danger" id="btn-delete">Удалить</button>
+            </div>
+          </form>
+        </section>
       </div>
     </div>
   </main>
