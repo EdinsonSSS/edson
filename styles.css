@@ -141,7 +141,14 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .due-badge.is-done { text-decoration: line-through; }
 
 /* ---------- Редактор ---------- */
-.editor-empty { color: var(--muted); padding: 24px 0; text-align: center; }
+.editor-empty {
+  color: var(--muted);
+  padding: 28px 16px;
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  margin: 8px 0;
+}
 #editor-form label { display: block; margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
 #editor-form input,
 #editor-form select {
@@ -233,7 +240,15 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .current-task .task-title .due-badge { margin-left: 6px; }
 .current-task .task-path { flex: none; font-size: 11px; color: var(--muted); }
 .current-task .task-done { flex: none; }
-.current-empty { margin: 4px 0; color: var(--muted); font-size: 13px; }
+.current-empty {
+  margin: 8px 0;
+  padding: 18px 12px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+}
 
 /* ---------- Этап 7: фильтры «Текущих задач» ---------- */
 .tasks-filters {
@@ -312,7 +327,7 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
   z-index: 100;
 }
 
-/* ---------- Мобильная версия (базовый каркас; этап 9 — доработка) ---------- */
+/* ---------- Этап 9: мобильная адаптация ---------- */
 .tree-toggle { display: none; }
 
 @media (max-width: 720px) {
@@ -322,8 +337,10 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
     display: block;
     width: 100%;
     margin: 0 0 12px;
+    min-height: 44px;
   }
 
+  /* Шторка дерева */
   .panel-tree {
     position: fixed;
     top: 0;
@@ -338,6 +355,27 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
     border-radius: 0;
   }
   .panel-tree.is-drawer-open { transform: translateX(0); }
+
+  /* Цели нажатий: от 40px по высоте; кнопки строк видны без hover */
+  .tree-row { min-height: 40px; padding: 10px 8px; }
+  .node-btn { width: 28px; height: 28px; font-size: 14px; }
+  .tree-actions { display: inline-flex; }
+  .btn-small { min-height: 36px; padding: 8px 12px; }
+  .current-task { padding: 10px; }
+  .current-task .task-path { white-space: normal; }
+  .notify-item { padding: 10px 0; }
+  .tasks-filters input[type="search"],
+  .tasks-filters select { min-height: 36px; }
+}
+
+@media (max-width: 480px) {
+  main.plans-app { padding: 12px; }
+  .tasks-filters select { flex: 1 1 40%; max-width: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-tree { transition: none; }
+  .toast { animation: none; }
 }
 
 /* ---------- Этап 5: счётчик задач и операции в строке дерева ---------- */
