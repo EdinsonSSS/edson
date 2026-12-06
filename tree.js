@@ -66,10 +66,21 @@
       ctx.expanded.add(parentId);
       ctx.saveUi();
       ctx.select(node.id);
+      focusEditorTitle();
       ctx.notify(kind === 'task' ? 'Задача добавлена.' : 'Направление добавлено.');
       PlansSync.scheduleSync();
     } catch (err) {
       ctx.notify(err.message || 'Не удалось создать узел.');
+    }
+  }
+
+  /** Сразу переименовать: фокус в поле названия открытого редактора. */
+  function focusEditorTitle() {
+    const form = $('editor-form');
+    const field = $('field-title');
+    if (form && !form.hidden && field) {
+      field.focus();
+      field.select();
     }
   }
 

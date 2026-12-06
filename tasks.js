@@ -9,9 +9,8 @@
    * отдельной группой «Выполненные» без разбивки по датам.
    *
    * Этап 7: фильтр по разделу (корневые «Личное» / «Работа») и статусу,
-   * поиск по названию (поле заметок в модели узла пока нет — поиск
-   * заметок добавится вместе с ним). Метки срока на карточках — те же
-   * классы due-badge, что и в дереве (ctx.dates.cls).
+   * поиск по названию и описанию (note, правка 6.12.2026). Метки срока
+   * на карточках — те же классы due-badge, что и в дереве (ctx.dates.cls).
    */
 
   let ctx = null;
@@ -53,7 +52,12 @@
       if (state.status === 'active' && n.status !== 'active') return false;
       if (state.status === 'done' && n.status !== 'done') return false;
       if (state.section && rootIdOf(n) !== state.section) return false;
-      if (state.query && n.title.toLowerCase().indexOf(state.query) === -1) return false;
+      if (state.query) {
+        const q = state.query;
+        const inTitle = n.title.toLowerCase().indexOf(q) !== -1;
+        const inNote = !!n.note && n.note.toLowerCase().indexOf(q) !== -1;
+        if (!inTitle && !inNote) return false;
+      }
       return true;
     });
   }

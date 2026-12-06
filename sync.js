@@ -38,10 +38,13 @@
   function renderBar() {
     const statusEl = $('sync-status');
     if (!statusEl) return;
+    const bar = document.getElementById('sync-bar');
     if (!PlansApi.hasToken()) {
       statusEl.textContent = '';
+      if (bar) bar.hidden = true; // без входа плашка в меню не показывается
       return;
     }
+    if (bar) bar.hidden = false;
     const auth = PlansApi.getAuth();
     const prefix = auth && auth.username ? auth.username + ' · ' : '';
     statusEl.textContent = prefix + barText();
@@ -119,7 +122,16 @@
       // ещё не попавшие на сервер, не исчезают из дерева)
       if (PlansApi.hasToken()) {
         const data = await PlansApi.fetchPlans();
-        PlanStore.replaceAll(data.nodes, { keepQueue: true, keepPendingCreates: true });
+        const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+        // Поле note (описание) считается поддержанным, только если сервер
+        // вернул его у всех узлов; первый перевод флага в true ставит в
+        // очередь note-обновления известных узлов (см. PlanStore)
+        if (nodes.length) {
+          PlanStore.setServerNoteSupport(nodes.every(function (n) {
+            return n && typeof n === 'object' && 'note' in n;
+          }));
+        }
+        PlanStore.replaceAll(nodes, { keepQueue: true, keepPendingCreates: true });
         PlanStore.setSyncTime(data.serverTime);
         state.offline = false;
         if (fromUser) ctx.notify('Синхронизировано.');
@@ -178,13 +190,35 @@
     if (op.type === 'delete') return replayDelete(op);
   }
 
+  /** Сервер отклонил 422 из-за note: отключаем поддержку, снимаем поле. */
+  function isNoteRejection(err, payload) {
+    return !!(err && err.name === 'ApiError' && err.status === 422 &&
+      payload && 'note' in payload && PlanStore.serverNoteSupport());
+  }
+
+  function disableNoteSupport() {
+    PlanStore.setServerNoteSupport(false);
+    ctx.notify('Сервер не принял описание — оно останется только в этом браузере.');
+  }
+
   async function replayCreate(op, idMap) {
     const payload = translateParents(Object.assign({}, op.payload), idMap);
     let serverNode;
     try {
       serverNode = await PlansApi.createNode(payload);
     } catch (err) {
-      return handleOpError(op, err);
+      if (isNoteRejection(err, payload)) {
+        disableNoteSupport();
+        delete op.payload.note;
+        delete payload.note;
+        try {
+          serverNode = await PlansApi.createNode(payload); // повтор без note
+        } catch (err2) {
+          return handleOpError(op, err2);
+        }
+      } else {
+        return handleOpError(op, err);
+      }
     }
     // Локальный id -> серверный UUID: узел, его дети и остальные операции
     PlanStore.remapLocalId(op.nodeId, serverNode.id);
@@ -202,7 +236,18 @@
     try {
       serverNode = await PlansApi.updateNode(op.nodeId, Object.assign({}, payload, { updatedAt: base }));
     } catch (err) {
-      return replayUpdateConflict(op, payload, err);
+      if (isNoteRejection(err, payload)) {
+        disableNoteSupport();
+        delete live.payload.note; // и в живой операции очереди тоже
+        delete payload.note;
+        try {
+          serverNode = await PlansApi.updateNode(op.nodeId, Object.assign({}, payload, { updatedAt: base }));
+        } catch (err2) {
+          return handleOpError(op, err2);
+        }
+      } else {
+        return replayUpdateConflict(op, payload, err);
+      }
     }
     afterOpSettled(op, serverNode, payload, live);
   }
