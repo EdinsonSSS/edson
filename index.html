@@ -42,9 +42,10 @@
       </form>
     </section>
 
-    <!-- Основной интерфейс -->
+    <!-- Основной интерфейс; строка входа/синхронизации app.js переносит
+         в панель меню (site-menu), поэтому у неё есть id="sync-bar" -->
     <div id="app-shell" class="app-shell" hidden>
-      <div class="sync-bar">
+      <div class="sync-bar" id="sync-bar">
         <span id="sync-status" class="sync-status"></span>
         <span class="sync-actions">
           <button type="button" class="btn btn-small" id="btn-sync">Синхронизировать</button>
@@ -90,6 +91,13 @@
               </label>
               <label>Напоминание
                 <input type="datetime-local" id="field-remind">
+              </label>
+              <p id="dates-hint" class="dates-hint" hidden>
+                Даты исполнения и напоминание доступны только задачам.
+              </p>
+              <label>Описание
+                <textarea id="field-note" rows="4" maxlength="5000"
+                  placeholder="Подробное описание: что это, зачем, ссылки, шаги…"></textarea>
               </label>
               <!-- Этап 6: мягкая валидация — предупреждения, сохранение не блокируют -->
               <p id="editor-warn" class="editor-warn" hidden></p>

@@ -147,6 +147,8 @@
       err.textContent = '';
     }
     $('login-password').value = '';
+    const bar = $('sync-bar');
+    if (bar) bar.hidden = true; // плашка живёт в меню и без входа не видна
     PlansSync.cancelDebounce();
   }
 
@@ -211,6 +213,7 @@
   }
 
   function bindShell() {
+    moveSyncBarIntoMenu();
     $('btn-sync').addEventListener('click', function () {
       PlansSync.runSync({ fromUser: true });
     });
@@ -224,6 +227,13 @@
     window.addEventListener('online', function () {
       if (PlansApi.hasToken()) PlansSync.runSync();
     });
+  }
+
+  /** Плашка входа/синхронизации живёт в панели меню (просьба 6.12.2026). */
+  function moveSyncBarIntoMenu() {
+    const bar = $('sync-bar');
+    const nav = document.querySelector('#site-menu .site-menu');
+    if (bar && nav && !nav.contains(bar)) nav.appendChild(bar);
   }
 
   /** Общий контекст для tree/editor/tasks/sync: состояние и помощники. */

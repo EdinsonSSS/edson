@@ -7,7 +7,10 @@
    * - refresh() синхронизирует поля с выбранным узлом; пока пользователь
    *   печатает, фоновое обновление дерева поля не затирает.
    * - Дата исполнения и напоминание доступны только задачам (зеркало
-   *   валидации сервера edson-api/src/plans.php).
+   *   валидации сервера edson-api/src/plans.php); у разделов и направлений
+   *   поля закрыты с подсказкой «dates-hint».
+   * - Описание (note) — у всех видов узлов; пока сервер не подтвердил
+   *   поддержку поля, PlanStore держит его локально (правка 6.12.2026).
    * - Этап 6: мягкая валидация — предупреждение «напоминание позже
    *   срока» при правке, сохранение оно не блокирует.
    * - saveCurrent/remove работают через PlanStore: правка сразу локально
@@ -69,12 +72,15 @@
       $('field-status').value = node.status;
       $('field-due').value = node.dueDate || '';
       $('field-remind').value = node.remindAt || '';
+      $('field-note').value = node.note || '';
     }
 
-    // Даты исполнения и напоминания — только задачам
+    // Даты исполнения и напоминания — только задачам (валидация сервера:
+    // даты у направления/раздела дают 422). Остальным видам — подсказка.
     const isTask = node.kind === 'task';
     $('field-due').disabled = !isTask;
     $('field-remind').disabled = !isTask;
+    $('dates-hint').hidden = isTask;
     renderWarnings();
   }
 
@@ -108,7 +114,8 @@
         title: $('field-title').value,
         status: $('field-status').value,
         dueDate: $('field-due').value || null,
-        remindAt: $('field-remind').value || null
+        remindAt: $('field-remind').value || null,
+        note: $('field-note').value
       });
       ctx.notify('Сохранено.');
       PlansSync.scheduleSync();
