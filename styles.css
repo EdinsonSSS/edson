@@ -84,6 +84,28 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .sync-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sync-actions { display: flex; gap: 6px; flex: none; }
 
+/* ---------- Плашка входа/синхронизации в панели меню ----------
+   app.js переносит .sync-bar внутрь nav.site-menu: компактная капсула
+   справа на десктопе, отдельная строка под меню на мобильном. */
+.site-menu .sync-bar {
+  margin: 0;
+  padding: 4px 10px;
+  max-width: 55%;
+  background: var(--panel);
+}
+.site-menu .sync-bar .btn-small { white-space: nowrap; }
+@media (max-width: 767px) {
+  .site-menu { flex-wrap: wrap; }
+  .site-menu .sync-bar {
+    order: 4;
+    flex: 1 0 100%;
+    max-width: none;
+    margin-top: 8px;
+    padding: 6px 10px;
+  }
+  .site-menu .sync-bar .sync-actions { margin-left: auto; }
+}
+
 .layout {
   display: grid;
   grid-template-columns: minmax(260px, 35%) 1fr;
@@ -151,7 +173,8 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 }
 #editor-form label { display: block; margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
 #editor-form input,
-#editor-form select {
+#editor-form select,
+#editor-form textarea {
   width: 100%;
   margin-top: 4px;
   padding: 8px 10px;
@@ -161,8 +184,10 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
   color: var(--text);
   font: inherit;
 }
+#editor-form textarea { resize: vertical; min-height: 72px; line-height: 1.45; }
 #editor-form input:focus,
-#editor-form select:focus {
+#editor-form select:focus,
+#editor-form textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
   border-color: var(--accent);
@@ -189,6 +214,9 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .kind-badge[data-kind="root"] { color: var(--warn); }
 .kind-badge[data-kind="task"] { color: var(--ok); }
 .editor-actions { display: flex; gap: 8px; margin-top: 16px; }
+
+/* Подсказка «даты — только задачам» у разделов и направлений */
+.dates-hint { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
 
 /* ---------- Кнопки ---------- */
 .btn {
