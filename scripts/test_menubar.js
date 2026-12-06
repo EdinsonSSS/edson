@@ -1,0 +1,169 @@
+// Смоук-тест правки 3 (6.12.2026): плашка входа/синхронизации в панели меню.
+// - app.js переносит #sync-bar внутрь nav.site-menu (панель меню);
+// - renderBar: без токена плашка скрыта, с токеном видна и показывает
+//   «имя · статус»;
+// - sync.js определяет поддержку note по GET /plans (все узлы с полем);
+// - контракт index.html/styles.css: textarea описания, подсказка дат,
+//   стили плашки в меню (десктоп + мобильная строка).
+// Запуск: node scripts/test_menubar.js (из корня репо или песочницы)
+'use strict';
+
+const path = require('path');
+const fs = require('fs');
+const ROOT = fs.existsSync(path.join(__dirname, '..', 'index.html'))
+  ? path.join(__dirname, '..')
+  : path.join(__dirname, '..', 'repo-edson');
+
+function makeEl(tag) {
+  const el = {
+    tagName: tag, children: [], listeners: {}, className: '', textContent: '',
+    value: '', hidden: false, disabled: false, dataset: {}, type: '',
+    classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} },
+    setAttribute() {}, getAttribute() { return null; },
+    addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); },
+    appendChild(c) { this.children.push(c); return c; },
+    contains() { return false; },
+    focus() {}, select() {},
+    querySelector() { return null; },
+    remove() {}
+  };
+  Object.defineProperty(el, 'innerHTML', { set() { el.children = []; }, get() { return ''; } });
+  return el;
+}
+
+const ids = ['editor-empty', 'editor-form', 'editor-kind', 'editor-heading',
+  'field-title', 'field-status', 'field-due', 'field-remind', 'field-note',
+  'dates-hint', 'editor-warn', 'btn-save', 'btn-delete', 'tree',
+  'tree-add-task', 'tree-add-branch', 'sync-status', 'sync-bar', 'btn-sync',
+  'btn-logout', 'app-shell', 'login-screen', 'login-form', 'login-username',
+  'login-password', 'login-remember', 'login-submit', 'login-error',
+  'tree-toggle', 'tree-panel', 'tasks-search', 'tasks-section',
+  'tasks-status', 'current-groups'];
+const els = {};
+ids.forEach((id) => { els[id] = makeEl('div'); });
+
+const menuNav = makeEl('nav');
+menuNav.className = 'site-menu';
+
+let hasToken = true;
+global.window = global;
+global.document = {
+  getElementById: (id) => els[id] || null,
+  createElement: (tag) => makeEl(tag),
+  querySelector: (sel) => (sel === '#site-menu .site-menu' ? menuNav : null),
+  addEventListener: () => {},
+  activeElement: null,
+  readyState: 'complete',
+  visibilityState: 'visible'
+};
+global.location = { hostname: 'ediai.ru' };
+global.addEventListener = () => {};
+global.confirm = () => true;
+global.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+
+const SERVER_NODES = [
+  { id: '11111111-1111-1111-1111-111111111111', parentId: null, kind: 'root',
+    title: 'Личное', status: 'active', note: null },
+  { id: '22222222-2222-2222-2222-222222222222', parentId: '11111111-1111-1111-1111-111111111111',
+    kind: 'branch', title: 'Огород', status: 'active', note: '' }
+];
+global.PlansApi = {
+  hasToken: () => hasToken,
+  getAuth: () => ({ username: 'edson' }),
+  fetchPlans: () => Promise.resolve({ nodes: SERVER_NODES, serverTime: '2026-12-06T10:00:00Z' })
+};
+global.PlansNotify = { init: () => {}, start: () => {}, stop: () => {} };
+
+require(path.join(ROOT, 'store.js'));
+require(path.join(ROOT, 'editor.js'));
+require(path.join(ROOT, 'tree.js'));
+require(path.join(ROOT, 'tasks.js'));
+require(path.join(ROOT, 'sync.js'));
+require(path.join(ROOT, 'app.js'));
+
+let fails = 0;
+const assert = (cond, msg) => {
+  if (cond) console.log('OK   ' + msg);
+  else { fails++; console.log('FAIL ' + msg); }
+};
+
+const run = async () => {
+  // app.js при init сам запускает runSync — ждём его завершения (GET -> replaceAll)
+  const waitFor = async (cond, tries) => {
+    for (let i = 0; i < (tries || 50); i++) {
+      if (cond()) return true;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    return false;
+  };
+
+  // ---------- 1. Плашка перенесена в панель меню ----------
+  assert(menuNav.children.indexOf(els['sync-bar']) !== -1,
+    'app.js: #sync-bar перенесён внутрь nav.site-menu');
+  assert(els['app-shell'].children.indexOf(els['sync-bar']) === -1,
+    'app.js: из app-shell плашка убрана');
+
+  // ---------- 2. С токеном плашка видна, статус с именем пользователя ----------
+  assert(await waitFor(() => !!PlanStore.byId('22222222-2222-2222-2222-222222222222')),
+    'sync: после GET дерево заменено серверными узлами');
+  assert(els['sync-bar'].hidden === false, 'renderBar: с токеном плашка видна');
+  assert(els['sync-status'].textContent.indexOf('edson · ') === 0,
+    'renderBar: статус начинается с имени пользователя');
+  assert(els['sync-status'].textContent.indexOf('Синхронизировано') !== -1,
+    'renderBar: статус «Синхронизировано» после успешного GET');
+
+  // ---------- 3. Определение поддержки note по ответу сервера ----------
+  assert(PlanStore.serverNoteSupport() === true,
+    'sync: сервер вернул note у всех узлов — поддержка включена');
+  assert(PlanStore.byId('22222222-2222-2222-2222-222222222222').note === '',
+    'sync: значение note из ответа сервера сохранено');
+
+  // ---------- 4. Без токена плашка скрыта ----------
+  hasToken = false;
+  PlansSync.renderBar();
+  assert(els['sync-bar'].hidden === true, 'renderBar: без токена плашка скрыта');
+
+  // ---------- 4a. Поиск по названию И по описанию (tasks.js) ----------
+  hasToken = true;
+  const q = PlanStore.createNode({ parentId: '11111111-1111-1111-1111-111111111111',
+    kind: 'task', title: 'Полить рассаду', note: 'Следить за влажностью грунта' });
+  PlanStore.updateNode(q.id, { status: 'active' });
+  function searchFinds(term, expect) {
+    els['tasks-search'].value = term;
+    els['tasks-search'].listeners.input.forEach(function (fn) { fn({ target: els['tasks-search'] }); });
+    let found = false;
+    (function walk(node) {
+      if (node.textContent && node.textContent.indexOf(expect) !== -1) found = true;
+      node.children.forEach(walk);
+    })(els['current-groups']);
+    return found;
+  }
+  assert(searchFinds('полить', 'Полить рассаду'), 'поиск: находит по названию');
+  assert(searchFinds('влажностью', 'Полить рассаду'), 'поиск: находит по описанию');
+  assert(!searchFinds('несуществующее', 'Полить рассаду'), 'поиск: по несуществующему задач нет');
+  els['tasks-search'].value = '';
+  els['tasks-search'].listeners.input.forEach(function (fn) { fn({ target: els['tasks-search'] }); });
+
+  // ---------- 5. Контракт index.html ----------
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert(html.includes('id="sync-bar"'), 'index.html: у плашки есть id="sync-bar"');
+  assert(html.includes('<textarea id="field-note"'), 'index.html: textarea описания');
+  assert(html.includes('id="dates-hint"'), 'index.html: подсказка про даты');
+
+  // ---------- 6. Контракт styles.css ----------
+  const css = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
+  assert(css.includes('.site-menu .sync-bar'), 'styles.css: компактный вид плашки в меню');
+  assert(css.includes('order: 4') && css.includes('flex: 1 0 100%'),
+    'styles.css: на мобильном плашка — отдельная строка под меню');
+  assert(css.includes('#editor-form textarea'), 'styles.css: стили textarea описания');
+  assert(css.includes('.dates-hint'), 'styles.css: стиль подсказки про даты');
+
+  PlansSync.stopPeriodic();
+  console.log(fails ? '\nЕСТЬ ПРОВАЛЫ: ' + fails : '\nВСЕ ПРОВЕРКИ ПРОЙДЕНЫ');
+  process.exit(fails ? 1 : 0);
+};
+
+run().catch(function (err) {
+  console.error('ТЕСТ УПАЛ:', err);
+  process.exit(1);
+});
