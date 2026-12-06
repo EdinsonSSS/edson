@@ -7,6 +7,7 @@
   //   store.js  — данные и очередь операций (этапы 2 и 4)
   //   api.js    — HTTP-клиент, bearer-токен (этап 4)
   //   sync.js   — проигрывание очереди, фоновая синхронизация (этап 5)
+  //   notify.js — напоминания браузера по remindAt (этап 8)
   //   tree.js   — дерево: операции в строке, счётчики, клавиатура (этап 5)
   //   editor.js — форма узла (этап 5)
   //   tasks.js  — «Текущие задачи» (этап 5)
@@ -177,6 +178,7 @@
       PlanStore.resetForLogin();
       showApp();
       renderAll();
+      PlansNotify.start(); // разрешение + таймер напоминаний (этап 8)
       PlansSync.startPeriodic();
       PlansSync.runSync(); // свежее дерево с сервера
     } catch (err) {
@@ -194,6 +196,7 @@
     } catch (err) { /* ignore */ }
     PlansApi.clearAuth();
     PlansSync.stopPeriodic();
+    PlansNotify.stop();
     PlanStore.resetForLogin();
     showLogin();
   }
@@ -257,12 +260,14 @@
     PlansTree.init(ctx);
     PlansEditor.init(ctx);
     PlansTasks.init(ctx);
+    PlansNotify.init(ctx);
     bindShell();
 
     if (PlansApi.hasToken()) {
       showApp();
       if (!selectedId || !PlanStore.byId(selectedId)) selectedId = null;
       renderAll();
+      PlansNotify.start(); // напоминания при восстановленной сессии
       PlansSync.startPeriodic();
       PlansSync.runSync(); // свежее дерево + дозагрузка офлайн-очереди
     } else {

@@ -373,3 +373,30 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 
 /* Доступность: операции в строке доступны с клавиатуры, когда строка выбрана */
 .tree-actions .node-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ---------- Этап 8: inline-плашка напоминаний ---------- */
+.notify-banner {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--warn);
+  border-left: 3px solid var(--warn);
+  border-radius: 6px;
+  background: var(--panel);
+  font-size: 13px;
+}
+.notify-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.notify-item {
+  padding: 4px 0;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notify-item:hover { color: var(--accent); }
