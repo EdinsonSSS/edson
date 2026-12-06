@@ -1,6 +1,6 @@
 /* ============================================================
-   Страница «Будущие планы» — этапы 1–4 (каркас, темы, хранилище,
-   вход и синхронизация)
+   Страница «Будущие планы» — этапы 1–5 (каркас, темы, хранилище,
+   вход, синхронизация, дерево с операциями)
    Палитра синхронизирована с menu.css: акцент #0969da, границы #d0d7de.
    ============================================================ */
 
@@ -225,12 +225,48 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 }
 .current-task:hover { border-color: var(--accent); }
 .current-task .task-title {
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.current-task .task-title .due-badge { margin-left: 6px; }
 .current-task .task-path { flex: none; font-size: 11px; color: var(--muted); }
+.current-task .task-done { flex: none; }
 .current-empty { margin: 4px 0; color: var(--muted); font-size: 13px; }
+
+/* ---------- Этап 7: фильтры «Текущих задач» ---------- */
+.tasks-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+.tasks-filters input[type="search"],
+.tasks-filters select {
+  flex: none;
+  max-width: 45%;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+.tasks-filters input[type="search"] { flex: 1 1 140px; min-width: 0; max-width: none; }
+.current-group.is-done h3 { color: var(--ok); }
+
+/* ---------- Этап 6: мягкая валидация редактора ---------- */
+.editor-warn {
+  margin: 10px 0 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--warn);
+  border: 1px solid var(--warn);
+  border-radius: 6px;
+  background: transparent;
+}
 
 /* ---------- Экран входа ---------- */
 .login-screen { display: flex; justify-content: center; padding-top: 48px; }
@@ -303,3 +339,37 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
   }
   .panel-tree.is-drawer-open { transform: translateX(0); }
 }
+
+/* ---------- Этап 5: счётчик задач и операции в строке дерева ---------- */
+.count-badge {
+  flex: none;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.count-badge.is-all-done { color: var(--ok); font-weight: 600; }
+
+.tree-actions { display: none; gap: 4px; flex: none; }
+.tree-row:hover .tree-actions,
+.tree-item.is-selected > .tree-row .tree-actions { display: inline-flex; }
+.node-btn {
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+}
+.node-btn:hover { border-color: var(--accent); color: var(--accent); }
+.node-btn.node-btn-del:hover { border-color: var(--danger); color: var(--danger); }
+
+/* Доступность: операции в строке доступны с клавиатуры, когда строка выбрана */
+.tree-actions .node-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

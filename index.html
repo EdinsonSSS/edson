@@ -7,10 +7,14 @@
   <!-- МЕНЮ Стили и скрипт -->
   <link rel="stylesheet" href="menu.css">
   <script src="menu.js" defer></script>
-  <!-- Страница планов -->
+  <!-- Страница планов: store (данные), api (HTTP), tree/editor/tasks (этап 5), sync, каркас -->
   <link rel="stylesheet" href="styles.css">
   <script src="store.js" defer></script>
   <script src="api.js" defer></script>
+  <script src="tree.js" defer></script>
+  <script src="editor.js" defer></script>
+  <script src="tasks.js" defer></script>
+  <script src="sync.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -86,6 +90,8 @@
               <label>Напоминание
                 <input type="datetime-local" id="field-remind">
               </label>
+              <!-- Этап 6: мягкая валидация — предупреждения, сохранение не блокируют -->
+              <p id="editor-warn" class="editor-warn" hidden></p>
               <div class="editor-actions">
                 <button type="button" class="btn btn-primary" id="btn-save">Сохранить</button>
                 <button type="button" class="btn btn-danger" id="btn-delete">Удалить</button>
@@ -96,6 +102,16 @@
           <section class="panel panel-current" id="current-panel">
             <div class="panel-header">
               <h2>Текущие задачи</h2>
+            </div>
+            <!-- Этап 7: фильтры по разделу и статусу, поиск по названию -->
+            <div class="tasks-filters">
+              <input type="search" id="tasks-search" placeholder="Поиск по названию" aria-label="Поиск задач">
+              <select id="tasks-section" aria-label="Фильтр по разделу"></select>
+              <select id="tasks-status" aria-label="Фильтр по статусу">
+                <option value="active">В работе</option>
+                <option value="done">Выполненные</option>
+                <option value="all">Все</option>
+              </select>
             </div>
             <div id="current-groups"></div>
           </section>
