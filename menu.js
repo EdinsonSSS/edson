@@ -8,7 +8,7 @@
     ariaLabel: 'Главное меню',
     brand: null, // { label: 'Название', href: 'index.html' }
     items: [
-      { label: 'Главная',   href: '../edson' },
+      { label: 'Планы', href: 'index.html' },
       { label: 'Вклады', href: '../vklad' },
       { label: 'Бонды',      href: '../bonds' },
       { label: 'Огород',  href: '../garden' }
