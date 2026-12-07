@@ -58,6 +58,15 @@
     const wasHidden = form.hidden;
     form.hidden = false;
 
+    // Хлебные крошки: путь от корня («Личное → Огород», просьба 7.12.2026).
+    // Обновляем всегда: выбор уже сменился, даже если поля ещё не трогаем
+    const crumbs = ctx.path(node) || 'Корневой раздел';
+    const cr = $('editor-crumbs');
+    if (cr) {
+      cr.textContent = crumbs;
+      cr.title = crumbs;
+    }
+
     // Пользователь печатает — не перезатираем поля фоновым обновлением
     const active = document.activeElement;
     const userEditing = !wasHidden && form.contains(active) &&

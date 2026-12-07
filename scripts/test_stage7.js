@@ -17,6 +17,7 @@ function makeEl(tag) {
     listeners: {},
     className: '',
     textContent: '',
+    classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} },
     value: '',
     hidden: false,
     disabled: false,
@@ -89,7 +90,12 @@ PlansTasks.render();
 
 let fails = 0;
 const assert = (cond, msg) => { if (cond) { console.log('OK   ' + msg); } else { fails++; console.log('FAIL ' + msg); } };
-const cardsIn = (g) => g.children.filter((c) => c.className === 'current-task');
+// Правка 7.12.2026: карточки лежат в обёртке .current-group-body (нужна
+// спойлеру «Без срока»), у групп без спойлера — та же обёртка
+const cardsIn = (g) => {
+  const body = g.children.find((c) => c.className === 'current-group-body') || g;
+  return body.children.filter((c) => c.className === 'current-task');
+};
 const groupByTitle = (t) => els['current-groups'].children.find((g) => g.children[0].textContent.startsWith(t));
 const cardIds = (g) => cardsIn(g).map((c) => c.dataset.taskId);
 

@@ -11,12 +11,21 @@
    * Этап 7: фильтр по разделу (корневые «Личное» / «Работа») и статусу,
    * поиск по названию и описанию (note, правка 6.12.2026). Метки срока
    * на карточках — те же классы due-badge, что и в дереве (ctx.dates.cls).
+   *
+   * Правка 7.12.2026: карточка задачи в две строки — сверху название,
+   * метка срока и «Готово», снизу путь к задаче; группа «Без срока»
+   * сворачивается в спойлер (по умолчанию скрыта, выбор запоминается).
    */
 
   let ctx = null;
   const $ = (id) => document.getElementById(id);
 
   const state = { query: '', section: '', status: 'active' };
+  const NODUE_KEY = 'plans.tasks.nodue.v1'; // спойлер «Без срока» раскрыт?
+  let nodueOpen = false;
+  try {
+    nodueOpen = global.localStorage && global.localStorage.getItem(NODUE_KEY) === '1';
+  } catch (e) { /* приватный режим — спойлер просто свёрнут */ }
 
   function init(context) {
     ctx = context;
@@ -68,7 +77,7 @@
       { title: 'Просрочено', cls: 'is-overdue', items: [] },
       { title: 'Сегодня', cls: 'is-today', items: [] },
       { title: 'Ближайшие 7 дней', cls: '', items: [] },
-      { title: 'Без срока', cls: '', items: [] }
+      { title: 'Без срока', cls: '', items: [], collapsible: true }
     ];
     list.forEach(function (n) {
       if (n.status !== 'active') return; // выполненные — отдельной группой
@@ -128,15 +137,35 @@
 
   function renderGroup(g) {
     const sec = document.createElement('div');
-    sec.className = 'current-group ' + g.cls;
+    sec.className = 'current-group ' + (g.cls || '');
 
     const h = document.createElement('h3');
     h.textContent = g.title + ' (' + g.items.length + ')';
     sec.appendChild(h);
 
+    // Тело группы в отдельном контейнере: у спойлера его можно скрыть
+    const body = document.createElement('div');
+    body.className = 'current-group-body';
     g.items.forEach(function (t) {
-      sec.appendChild(renderTask(t));
+      body.appendChild(renderTask(t));
     });
+    sec.appendChild(body);
+
+    // Спойлер «Без срока» (просьба 7.12.2026): по умолчанию свёрнут,
+    // чтобы длинный список не был «портянкой»; выбор запоминается
+    if (g.collapsible) {
+      sec.classList.add('is-collapsible');
+      if (!nodueOpen) body.hidden = true;
+      else sec.classList.add('is-open');
+      h.classList.add('is-toggle');
+      h.title = 'Показать или скрыть задачи без срока';
+      h.addEventListener('click', function () {
+        nodueOpen = !nodueOpen;
+        try { localStorage.setItem(NODUE_KEY, nodueOpen ? '1' : '0'); } catch (e) { /* ignore */ }
+        body.hidden = !nodueOpen;
+        sec.classList.toggle('is-open', nodueOpen);
+      });
+    }
     return sec;
   }
 
@@ -146,27 +175,31 @@
     row.dataset.taskId = t.id;
     row.addEventListener('click', function () { ctx.select(t.id); });
 
+    // Строка 1: название, метка срока, «Готово» (просьба 7.12.2026)
+    const main = document.createElement('span');
+    main.className = 'task-main';
+
     const title = document.createElement('span');
     title.className = 'task-title';
     title.textContent = t.title;
+    main.appendChild(title);
 
     // Этап 6: метка срока на карточке — класс совпадает с бейджем дерева
     if (t.dueDate) {
       const badge = document.createElement('span');
       badge.className = 'due-badge ' + ctx.dates.cls(t.dueDate, t.status);
       badge.textContent = ctx.dates.formatRu(t.dueDate);
-      title.appendChild(badge);
+      main.appendChild(badge);
     }
 
+    if (t.status === 'active') main.appendChild(doneButton(t));
+    row.appendChild(main);
+
+    // Строка 2: путь к задаче («Личное → Огород»)
     const meta = document.createElement('span');
     meta.className = 'task-path';
-    const path = ctx.path(t);
-    meta.textContent = (path ? path + ' · ' : '') +
-      (t.dueDate ? ctx.dates.formatRu(t.dueDate) : 'без срока');
-
-    row.appendChild(title);
+    meta.textContent = ctx.path(t) || 'Корневой раздел';
     row.appendChild(meta);
-    if (t.status === 'active') row.appendChild(doneButton(t));
     return row;
   }
 

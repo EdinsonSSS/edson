@@ -149,6 +149,8 @@
     const label = document.createElement('span');
     label.className = 'tree-label';
     label.textContent = node.title;
+    // Длинное название клипается многоточием — целиком показываем в подсказке
+    label.title = node.title;
     return label;
   }
 

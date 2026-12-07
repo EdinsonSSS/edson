@@ -63,9 +63,8 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
   margin-bottom: 12px;
 }
 .panel-header h2 { margin: 0; font-size: 16px; }
-/* Четыре кнопки (+ Направление, + Задача, Экспорт, Импорт) могут не
-   влезть в узкую колонку — переносим на вторую строку, выравнивание
-   сохраняем по правому краю */
+/* Две кнопки создания (+ Направление, + Задача); экспорт/импорт переехали
+   в плашку меню рядом с синхронизацией (просьба 7.12.2026) */
 .panel-actions { display: flex; gap: 6px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
 
 /* ---------- Каркас ---------- */
@@ -119,6 +118,13 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 /* Левая колонка: дерево планов + под ним «Текущие задачи» */
 .left-column { display: grid; gap: 16px; align-items: start; }
 
+/* Длинные названия не должны распирать колонки и «залезать» под соседнюю
+   панель (просьба 7.12.2026): колонкам — min-width: 0, панель дерева
+   клипает всё, что не влезло по ширине */
+.layout > * { min-width: 0; }
+.left-column > * { min-width: 0; }
+.panel-tree { overflow: hidden; }
+
 /* ---------- Дерево ---------- */
 .tree, .tree-children { list-style: none; margin: 0; padding: 0; }
 .tree-children {
@@ -144,6 +150,7 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .tree-caret.is-clickable { cursor: pointer; }
 .tree-label {
   flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -198,6 +205,38 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 }
 .editor-actions { display: flex; gap: 8px; margin-top: 16px; }
 
+/* Верхняя строка формы (просьба 7.12.2026): хлебные крошки слева,
+   статус — справа в той же строке; селекторы с #editor-form, чтобы
+   перебить базовые правила label/select этой формы */
+#editor-form .editor-topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 2px 0 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+#editor-form .editor-crumbs {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+#editor-form .editor-status-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+#editor-form .editor-topline select { width: auto; margin-top: 0; }
+
 /* Дата исполнения и напоминание — в одной строке (только у задач);
    у разделов и направлений весь блок скрыт атрибутом hidden */
 .field-row {
@@ -235,11 +274,15 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 }
 .current-group.is-overdue h3 { color: var(--danger); }
 .current-group.is-today h3 { color: var(--warn); }
+/* Спойлер «Без срока» (просьба 7.12.2026): заголовок-кнопка, стрелка
+   через ::before — текст остаётся «Без срока (N)» */
+.current-group.is-collapsible h3 { cursor: pointer; user-select: none; }
+.current-group.is-collapsible h3:hover { color: var(--text); }
+.current-group.is-collapsible h3::before { content: '▸ '; }
+.current-group.is-collapsible.is-open h3::before { content: '▾ '; }
+/* Карточка задачи в две строки (просьба 7.12.2026): сверху название +
+   срок + «Готово», снизу путь к задаче */
 .current-task {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   padding: 7px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -247,14 +290,28 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
   cursor: pointer;
 }
 .current-task:hover { border-color: var(--accent); }
+.current-task .task-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .current-task .task-title {
-  flex: 1;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.current-task .task-title .due-badge { margin-left: 6px; }
-.current-task .task-path { flex: none; font-size: 11px; color: var(--muted); }
+.current-task .task-path {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .current-task .task-done { flex: none; }
 .current-empty {
   margin: 8px 0;

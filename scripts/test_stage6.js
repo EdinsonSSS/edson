@@ -17,6 +17,7 @@ function makeEl(tag) {
     listeners: {},
     className: '',
     textContent: '',
+    classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} },
     value: '',
     hidden: false,
     disabled: false,
@@ -117,7 +118,11 @@ PlansTasks.init(ctx);
 PlansTasks.render();
 
 const groups = els['current-groups'].children;
-const cardsIn = (g) => g.children.filter((c) => c.className === 'current-task');
+// Правка 7.12.2026: карточки лежат в обёртке .current-group-body
+const cardsIn = (g) => {
+  const body = g.children.find((c) => c.className === 'current-group-body') || g;
+  return body.children.filter((c) => c.className === 'current-task');
+};
 assert(groups.length === 3, 'задачи: 3 непустых группы (+месяц скрыт)'); // этап 7: пустые не рендерятся
 assert(groups[0].className.includes('is-overdue') && cardsIn(groups[0]).length === 1 &&
   groups[0].children[0].textContent.includes('(1)'), 'задачи: «Просрочено» — 1 задача');
@@ -126,19 +131,22 @@ assert(groups[2].className === 'current-group ', 'задачи: «Без сро�
 
 // Карточка «Сегодня»: метка due-today + кнопка Готово
 const todayGroup = groups[1];
-const card = todayGroup.children.find((c) => c.className === 'current-task');
+const card = cardsIn(todayGroup)[0];
 const badge = card.children[0].children.find((c) => String(c.className).includes('due-badge'));
 assert(badge && badge.className.includes('due-today'), 'задачи: у карточки с датой метка due-today');
-const noDueCard = groups[2].children.find((c) => c.className === 'current-task');
+const noDueCard = cardsIn(groups[2])[0];
 assert(!noDueCard.children[0].children.some((c) => String(c.className).includes('due-badge')), 'задачи: карточка без даты — без метки');
 
-const doneBtn = card.children.find((c) => String(c.className).includes('task-done'));
+const doneBtn = card.children[0].children.find((c) => String(c.className).includes('task-done'));
 assert(doneBtn && doneBtn.textContent === 'Готово', 'задачи: на карточке есть кнопка «Готово»');
 doneBtn.click();
 assert(updates.length === 1 && updates[0][0] === 't2' && updates[0][1].status === 'done', 'задачи: клик «Готово» → updateNode(status=done)');
 assert(global.__syncCalled === true, 'задачи: после «Готово» запланирована синхронизация');
 assert(global.__notice === 'Задача отмечена выполненной.', 'задачи: тост «отмечена выполненной»');
-assert(card.children.length === 3, 'задачи: клик по кнопке не выбрал карточку (stopPropagation)');
+assert(card.children.length === 2 &&
+  String(card.children[0].className).includes('task-main') &&
+  String(card.children[1].className).includes('task-path'),
+  'задачи: карточка в две строки — «название+срок+Готово» и путь');
 
 // Задача стала done → пропала из активных; пустые группы не рендерятся
 PlansTasks.render();

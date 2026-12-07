@@ -58,6 +58,11 @@
           <!-- Офлайн без входа (белые списки): связь вернулась — войти и
                отправить накопленные правки в базу -->
           <button type="button" class="btn btn-small" id="btn-login" hidden>Войти</button>
+          <!-- Экспорт/импорт JSON (просьба 7.12.2026): офлайн-резерв и перенос
+               на другое устройство — рядом с синхронизацией, в плашке меню -->
+          <button type="button" class="btn btn-small" id="btn-export" title="Скачать все планы в JSON-файл">Экспорт</button>
+          <button type="button" class="btn btn-small" id="btn-import" title="Загрузить планы из JSON-файла">Импорт</button>
+          <input type="file" id="import-file" accept=".json,application/json" hidden>
         </span>
       </div>
 
@@ -69,14 +74,10 @@
           <aside class="panel panel-tree" id="tree-panel">
             <div class="panel-header">
               <h2>Планы</h2>
-              <!-- Экспорт/импорт JSON: офлайн-резерв и перенос на другое
-                   устройство; правки после импорта уйдут в базу сами -->
+              <!-- Экспорт/импорт переехали в плашку меню (просьба 7.12.2026) -->
               <div class="panel-actions">
                 <button type="button" class="btn btn-small" id="tree-add-branch">+ Направление</button>
                 <button type="button" class="btn btn-small" id="tree-add-task">+ Задача</button>
-                <button type="button" class="btn btn-small" id="btn-export" title="Скачать все планы в JSON-файл">Экспорт</button>
-                <button type="button" class="btn btn-small" id="btn-import" title="Загрузить планы из JSON-файла">Импорт</button>
-                <input type="file" id="import-file" accept=".json,application/json" hidden>
               </div>
             </div>
             <ul id="tree" class="tree" aria-label="Дерево планов"></ul>
@@ -104,14 +105,19 @@
         <section class="panel panel-editor" id="editor-panel">
           <div id="editor-empty" class="editor-empty">Выберите узел в дереве слева</div>
           <form id="editor-form" hidden>
+            <!-- Верхняя строка формы (просьба 7.12.2026): хлебные крошки
+                 «откуда узел» слева, статус — справа в той же строке -->
+            <div class="editor-topline">
+              <span id="editor-crumbs" class="editor-crumbs"></span>
+              <label class="editor-status-label">Статус
+                <select id="field-status">
+                  <option value="active">В работе</option>
+                  <option value="done">Выполнено</option>
+                </select>
+              </label>
+            </div>
             <label>Название
               <input type="text" id="field-title" maxlength="255" required>
-            </label>
-            <label>Статус
-              <select id="field-status">
-                <option value="active">В работе</option>
-                <option value="done">Выполнено</option>
-              </select>
             </label>
             <!-- Даты — только задачам: у разделов и направлений блок скрыт целиком -->
             <div class="field-row" id="date-fields">
