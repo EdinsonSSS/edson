@@ -22,6 +22,10 @@
    *   convertCreateToUpdate (живые операции очереди), remapLocalId
    *   (локальный id -> серверный UUID), applyServerNode, removeNodeLocally,
    *   replaceAll({keepPendingCreates}), resetForLogin.
+   * - importNodes (правка 7.12.2026) — объединение JSON-файла (PlansIO)
+   *   с деревом: узел с тем же id обновляется, только если версия из файла
+   *   свежее; новые узлы ставятся в очередь create (родители раньше детей);
+   *   isServerId отличает серверные UUID от локальных/seed-идентификаторов.
    * - Файл не зависит от DOM — можно тестировать в Node.
    *
    * Согласованность вкладок через событие «storage» сознательно не делается:
@@ -711,7 +715,7 @@
   /**
    * sync.js вызывает после каждого GET /plans: note считается поддержанным,
    * только если сервер вернул это поле у ВСЕХ узлов. Первый перевод флага
-   * в true ставит в очередь note-обновления уже известных серверу узлов.
+   * в true ставит в очередь note-обновления уже известных узлов.
    */
   function setServerNoteSupport(supported) {
     supported = !!supported;
@@ -737,6 +741,209 @@
   function setSyncTime(stamp) {
     state.lastSyncAt = stamp || null;
     persist();
+  }
+
+  // ---------- Импорт JSON (правка 7.12.2026) ----------
+
+  function strOrNull(v) {
+    if (v === null || v === undefined) return null;
+    var s = String(v).trim();
+    return s === '' ? null : s;
+  }
+
+  /**
+   * Санитизация узла из файла импорта. Валидаторы те же, что в
+   * createNode/updateNode (зеркало сервера); даты у не-задач и слишком
+   * длинное описание не бракуют запись, а сбрасываются с предупреждением.
+   * Возвращает {node, warnings} или {warning}.
+   */
+  function sanitizeImported(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return { warning: 'пустая запись пропущена' };
+    }
+    var id = typeof raw.id === 'string' ? raw.id.trim() : '';
+    if (!id || id.length > 64) {
+      return { warning: 'запись с некорректным id пропущена' };
+    }
+    var kind = String(raw.kind || '').toLowerCase();
+    if (['root', 'branch', 'task'].indexOf(kind) < 0) {
+      return { warning: '«' + id + '»: неизвестный тип узла, запись пропущена' };
+    }
+    var title;
+    try {
+      title = checkTitle(raw.title);
+    } catch (e) {
+      return { warning: '«' + id + '»: некорректный заголовок, запись пропущена' };
+    }
+    var warns = [];
+    var status;
+    try {
+      status = raw.status === undefined ? 'active' : checkStatus(raw.status);
+    } catch (e) {
+      status = 'active';
+      warns.push('«' + title + '»: некорректный статус — оставлен «В работе»');
+    }
+    var dueDate;
+    try {
+      dueDate = checkDueDate(raw.dueDate, kind);
+    } catch (e) {
+      dueDate = null;
+      warns.push('«' + title + '»: дата исполнения бывает только у задач — сброшена');
+    }
+    var remindAt;
+    try {
+      remindAt = checkRemindAt(raw.remindAt, kind);
+    } catch (e) {
+      remindAt = null;
+      warns.push('«' + title + '»: напоминание бывает только у задач — сброшено');
+    }
+    var note;
+    try {
+      note = checkNote(raw.note);
+    } catch (e) {
+      note = null;
+      warns.push('«' + title + '»: описание длиннее ' + NOTE_MAX + ' символов — сброшено');
+    }
+    return {
+      node: {
+        id: id,
+        parentId: strOrNull(raw.parentId),
+        kind: kind,
+        title: title,
+        note: note,
+        status: status,
+        dueDate: dueDate,
+        remindAt: remindAt,
+        sortOrder: Math.max(0, Math.round(+raw.sortOrder || 0)),
+        createdAt: strOrNull(raw.createdAt),
+        updatedAt: strOrNull(raw.updatedAt)
+      },
+      warnings: warns
+    };
+  }
+
+  /**
+   * Импорт узлов из JSON-файла (PlansIO). Правила объединения:
+   * - узел с таким id уже есть локально: версия из файла применяется,
+   *   только если её updatedAt свежее (строки формата сервера сравниваются
+   *   лексикографически); правка идёт обычным путём updateNode — в очередь;
+   * - корневые разделы (kind 'root') не создаются и не меняются — якоря
+   *   дерева; их дети из файла цепляются к первому корню (reattached);
+   * - новый узел с несуществующим родителем или родителем-задачей
+   *   перецепляется к первому корню;
+   * - create-операции ставятся в порядке «родитель раньше ребёнка»,
+   *   иначе сервер отклонит ребёнка; циклы в файле разрываются
+   *   перецеплением к корню.
+   */
+  function importNodes(rawNodes) {
+    var imported = [];
+    var warnings = [];
+    (Array.isArray(rawNodes) ? rawNodes : []).forEach(function (raw) {
+      var res = sanitizeImported(raw);
+      if (res.warning) warnings.push(res.warning);
+      if (res.node) {
+        imported.push(res.node);
+        (res.warnings || []).forEach(function (w) { warnings.push(w); });
+      }
+    });
+
+    var roots = state.nodes
+      .filter(function (n) { return n.kind === 'root'; })
+      .sort(function (a, b) {
+        return (a.sortOrder - b.sortOrder) || a.title.localeCompare(b.title, 'ru');
+      });
+    var fallbackRoot = roots.length ? roots[0].id : null;
+
+    var added = 0, updated = 0, skippedRoots = 0, reattached = 0;
+    var toAdd = [];
+    var byId = {};
+
+    // Карта импортируемых узлов ДО обработки: родитель может идти в файле
+    // после ребёнка — порядок записей не должен ломать вложенность
+    imported.forEach(function (imp) {
+      if (imp.kind !== 'root' && !findNode(imp.id)) byId[imp.id] = imp;
+    });
+
+    imported.forEach(function (imp) {
+      var local = findNode(imp.id);
+      if (local) {
+        if (imp.kind === 'root') return; // якоря не трогаем
+        if ((imp.updatedAt || '') > (local.updatedAt || '')) {
+          updateNode(imp.id, {
+            title: imp.title,
+            note: imp.note,
+            status: imp.status,
+            dueDate: imp.dueDate,
+            remindAt: imp.remindAt
+          });
+          updated += 1;
+        }
+        return;
+      }
+      if (imp.kind === 'root') {
+        skippedRoots += 1; // создать корень нельзя; дети перецепятся ниже
+        return;
+      }
+      var parent = imp.parentId ? findNode(imp.parentId) : null;
+      var parentInFile = imp.parentId ? byId[imp.parentId] : null;
+      var parentIsTask = (parent && parent.kind === 'task') ||
+        (parentInFile && parentInFile.kind === 'task');
+      if (parentIsTask || (!parent && !parentInFile)) {
+        imp.parentId = fallbackRoot;
+        reattached += 1;
+      }
+      toAdd.push(imp);
+    });
+
+    if (!fallbackRoot && toAdd.length) {
+      warnings.push('В дереве нет корневых разделов — узлов из файла не добавлено: ' + toAdd.length);
+      toAdd = [];
+    }
+
+    // Родитель раньше ребёнка: create-операции уходят на сервер по порядку
+    while (toAdd.length) {
+      var idx = -1;
+      for (var i = 0; i < toAdd.length; i++) {
+        if (!byId[toAdd[i].parentId]) { idx = i; break; } // родитель локальный
+      }
+      if (idx < 0) { // цикл в файле — разрываем перецеплением к корню
+        warnings.push('В файле циклическая вложенность — оставшиеся узлы перецеплены к корню.');
+        toAdd.forEach(function (n) { n.parentId = fallbackRoot; });
+        idx = 0;
+      }
+      var imp = toAdd.splice(idx, 1)[0];
+      delete byId[imp.id];
+      var ts = nowStamp();
+      var node = {
+        id: imp.id,
+        parentId: imp.parentId,
+        kind: imp.kind,
+        title: imp.title,
+        note: imp.note,
+        status: imp.status,
+        dueDate: imp.dueDate,
+        remindAt: imp.remindAt,
+        sortOrder: imp.sortOrder,
+        createdAt: imp.createdAt || ts,
+        updatedAt: imp.updatedAt || ts,
+        _dirty: true
+      };
+      state.nodes.push(node);
+      queueCreate(node);
+      added += 1;
+    }
+
+    if (added) persist();
+    if (added || updated) {
+      notify('import', { added: added, updated: updated, pending: queue.ops.length });
+    }
+    return {
+      added: added,
+      updated: updated,
+      skippedRoots: skippedRoots,
+      reattached: reattached,
+      warnings: warnings
+    };
   }
 
   // ---------- Подписки ----------
@@ -800,6 +1007,10 @@
     updateNode: updateNode,
     deleteNode: deleteNode,
     replaceAll: replaceAll,
+
+    // импорт JSON (правка 7.12.2026)
+    importNodes: importNodes,
+    isServerId: function (id) { return UUID_RE.test(String(id || '')); },
 
     // синхронизация
     remapLocalId: remapLocalId,
