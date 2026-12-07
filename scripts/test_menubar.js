@@ -39,7 +39,8 @@ const ids = ['editor-empty', 'editor-form', 'date-fields',
   'btn-logout', 'app-shell', 'login-screen', 'login-form', 'login-username',
   'login-password', 'login-remember', 'login-submit', 'login-error',
   'tree-toggle', 'tree-panel', 'tasks-search', 'tasks-section',
-  'tasks-status', 'current-groups'];
+  'tasks-status', 'current-groups',
+  'btn-export', 'btn-import', 'import-file'];
 const els = {};
 ids.forEach((id) => { els[id] = makeEl('div'); });
 
@@ -80,6 +81,7 @@ require(path.join(ROOT, 'editor.js'));
 require(path.join(ROOT, 'tree.js'));
 require(path.join(ROOT, 'tasks.js'));
 require(path.join(ROOT, 'sync.js'));
+require(path.join(ROOT, 'io.js'));
 require(path.join(ROOT, 'app.js'));
 
 let fails = 0;
@@ -167,6 +169,28 @@ const run = async () => {
   assert(css.includes('#editor-form textarea'), 'styles.css: стили textarea описания');
   assert(css.includes('.field-row') && css.includes('.left-column'),
     'styles.css: строка дат в две колонки и левая колонка с задачами');
+
+  // ---------- 7. Офлайн и import/export (правка 7.12.2026) ----------
+  assert(html.includes('id="btn-export"') && html.includes('id="btn-import"') &&
+    html.includes('id="import-file"'),
+    'index.html: кнопки «Экспорт»/«Импорт» и скрытый file-input');
+  assert(html.indexOf('<script src="io.js" defer></script>') !== -1 &&
+    html.indexOf('io.js') < html.indexOf('app.js'),
+    'index.html: io.js подключён до app.js');
+  assert(typeof PlansIO === 'object' && typeof PlansIO.importText === 'function',
+    'io.js: модуль PlansIO загружен');
+  assert(els['btn-export'].listeners.click && els['btn-export'].listeners.click.length === 1 &&
+    els['btn-import'].listeners.click && els['btn-import'].listeners.click.length === 1,
+    'PlansIO.init: кнопки экспорта/импорта привязаны к обработчикам');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  assert(appSrc.includes("addEventListener('offline'") && appSrc.includes('PlansSync.markOffline()'),
+    'app.js: потеря связи сразу отражается в плашке (offline -> markOffline)');
+  assert(appSrc.includes('PlansIO.init(ctx)'), 'app.js: PlansIO встроен в сборку модулей');
+  const syncSrc = fs.readFileSync(path.join(ROOT, 'sync.js'), 'utf8');
+  assert(syncSrc.includes('reconcileImportedCreates'),
+    'sync.js: импорт без дубликатов (сверка UUID create-операций с сервером)');
+  assert(css.includes('flex-wrap') && css.includes('.panel-actions'),
+    'styles.css: четыре кнопки шапки переносятся на узкой колонке');
 
   PlansSync.stopPeriodic();
   console.log(fails ? '\nЕСТЬ ПРОВАЛЫ: ' + fails : '\nВСЕ ПРОВЕРКИ ПРОЙДЕНЫ');
