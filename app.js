@@ -11,6 +11,7 @@
   //   tree.js   — дерево: операции в строке, счётчики, клавиатура (этап 5)
   //   editor.js — форма узла (этап 5)
   //   tasks.js  — «Текущие задачи» (этап 5)
+  //   io.js     — экспорт/импорт планов в JSON, офлайн-резерв (правка 7.12.2026)
   // Синхронизация local-first: правка сразу локально и в очередь,
   // затем очередь уходит на сервер, финальный GET канонизирует дерево.
 
@@ -227,6 +228,11 @@
     window.addEventListener('online', function () {
       if (PlansApi.hasToken()) PlansSync.runSync();
     });
+    // Потеря связи: статус «Нет связи с сервером…» в плашке сразу,
+    // не дожидаясь неудачного прогона синхронизации
+    window.addEventListener('offline', function () {
+      PlansSync.markOffline();
+    });
   }
 
   /** Плашка входа/синхронизации живёт в панели меню (просьба 6.12.2026). */
@@ -271,6 +277,7 @@
     PlansEditor.init(ctx);
     PlansTasks.init(ctx);
     PlansNotify.init(ctx);
+    PlansIO.init(ctx);
     bindShell();
 
     if (PlansApi.hasToken()) {

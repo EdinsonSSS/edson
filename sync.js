@@ -5,7 +5,12 @@
    * PlansSync — синхронизация очереди PlanStore с сервером: очередь
    * операций играется по порядку (create -> remapLocalId), затем финальный
    * GET /plans канонизирует дерево; 409 — ребейз поверх серверной версии;
-   * офлайн всё работает локально, очередь уйдёт позже. Механика этапа 4.
+   * офлайн всё работает локально, очередь уйдёт позже (при online — сразу,
+   * иначе фоновый прогон раз в минуту). Механика этапа 4.
+   * Импорт JSON (правка 7.12.2026): перед прогоном очереди create-операции
+   * с серверными id сверяются с сервером (reconcileImportedCreates), чтобы
+   * импорт файла с другого устройства не создал дубликатов существующих
+   * узлов; markOffline показывает потерю связи в плашке сразу.
    */
 
   const SYNC_DEBOUNCE_MS = 1500; // пауза после правки перед отправкой
@@ -103,6 +108,46 @@
     }
   }
 
+  /** Браузер сообщил о потере сети — честный статус в плашке без прогона. */
+  function markOffline() {
+    if (state.inProgress) return;
+    state.offline = true;
+    renderBar();
+  }
+
+  /**
+   * Импорт JSON (правка 7.12.2026): create-операции с серверными id (UUID)
+   * могли прийти из импорта файла другого устройства. Перед прогоном очереди
+   * сверяем их с сервером: узел уже существует — дубликат не создаём,
+   * операция превращается в update (или снимается, если серверная версия
+   * новее импортированной); не существует — остаётся create, сервер выдаст
+   * новый UUID и клиент перемапит id как у обычных офлайн-созданий.
+   */
+  async function reconcileImportedCreates() {
+    if (!PlansApi.hasToken()) return;
+    const pending = PlanStore.pendingOps().filter(function (op) {
+      return op.type === 'create' && PlanStore.isServerId(op.nodeId);
+    });
+    if (!pending.length) return; // обычные офлайн-правки — сверка не нужна
+    const data = await PlansApi.fetchPlans();
+    const onServer = {};
+    (Array.isArray(data.nodes) ? data.nodes : []).forEach(function (n) {
+      if (n && n.id) onServer[n.id] = n;
+    });
+    pending.forEach(function (op) {
+      const serverNode = onServer[op.nodeId];
+      if (!serverNode) return;                 // узла нет — обычное создание
+      const local = PlanStore.byId(op.nodeId);
+      const localU = (local && local.updatedAt) || '';
+      const serverU = serverNode.updatedAt || '';
+      if (localU < serverU) {
+        PlanStore.dropOpBySeq(op.seq);         // серверная версия новее — берём её
+      } else {
+        PlanStore.convertCreateToUpdate(op.seq, serverNode.updatedAt);
+      }
+    });
+  }
+
   async function runSync(opts) {
     const fromUser = !!(opts && opts.fromUser);
     if (!PlansApi.hasToken()) {
@@ -117,6 +162,7 @@
     state.offline = false;
     renderBar();
     try {
+      await reconcileImportedCreates(); // импорт: не создавать дубликаты
       await playQueue();
       // Каноничное состояние сервера (keepPendingCreates: локальные узлы,
       // ещё не попавшие на сервер, не исчезают из дерева)
@@ -339,6 +385,8 @@
     runSync: runSync,
     startPeriodic: startPeriodic,
     stopPeriodic: stopPeriodic,
-    renderBar: renderBar
+    renderBar: renderBar,
+    markOffline: markOffline,
+    reconcileImportedCreates: reconcileImportedCreates
   };
 })(typeof window !== 'undefined' ? window : globalThis);
