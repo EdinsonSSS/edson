@@ -283,11 +283,23 @@
     });
   }
 
-  /** Плашка входа/синхронизации живёт в панели меню (просьба 6.12.2026). */
+  /** Плашка входа/синхронизации живёт в меню (просьба 6.12.2026); с
+   *  7.12.2026 — внутри списка пунктов: на мобильном она сворачивается
+   *  в гамбургер вместе с пунктами и не распирает шапку. */
   function moveSyncBarIntoMenu() {
     const bar = $('sync-bar');
     const nav = document.querySelector('#site-menu .site-menu');
-    if (bar && nav && !nav.contains(bar)) nav.appendChild(bar);
+    const list = document.querySelector('#site-menu .site-menu__list');
+    const host = list || nav;
+    if (!bar || !host || host.contains(bar)) return;
+    if (String(host.tagName).toLowerCase() === 'ul') {
+      const li = document.createElement('li'); // пункты списка — <li>
+      li.className = 'site-menu__item site-menu__sync';
+      li.appendChild(bar);
+      host.appendChild(li);
+    } else {
+      host.appendChild(bar);
+    }
   }
 
   /** Общий контекст для tree/editor/tasks/sync: состояние и помощники. */

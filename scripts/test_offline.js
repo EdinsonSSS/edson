@@ -48,6 +48,8 @@ ids.forEach((id) => { els[id] = makeEl('div'); });
 
 const menuNav = makeEl('nav');
 menuNav.className = 'site-menu';
+const menuList = makeEl('ul'); // список пунктов, куда app.js кладёт плашку
+menuList.className = 'site-menu__list';
 
 // ---------- Фейковый сервер и переключаемые режимы сети ----------
 const ROOT_ID = '11111111-1111-4111-8111-111111111111';
@@ -115,7 +117,8 @@ global.window = global;
 global.document = {
   getElementById: (id) => els[id] || null,
   createElement: (tag) => makeEl(tag),
-  querySelector: (sel) => (sel === '#site-menu .site-menu' ? menuNav : null),
+  querySelector: (sel) => (sel === '#site-menu .site-menu' ? menuNav :
+    sel === '#site-menu .site-menu__list' ? menuList : null),
   addEventListener: () => {},
   activeElement: null,
   readyState: 'complete',

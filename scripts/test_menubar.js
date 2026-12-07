@@ -46,13 +46,16 @@ ids.forEach((id) => { els[id] = makeEl('div'); });
 
 const menuNav = makeEl('nav');
 menuNav.className = 'site-menu';
+const menuList = makeEl('ul'); // список пунктов, куда app.js кладёт плашку
+menuList.className = 'site-menu__list';
 
 let hasToken = true;
 global.window = global;
 global.document = {
   getElementById: (id) => els[id] || null,
   createElement: (tag) => makeEl(tag),
-  querySelector: (sel) => (sel === '#site-menu .site-menu' ? menuNav : null),
+  querySelector: (sel) => (sel === '#site-menu .site-menu' ? menuNav :
+    sel === '#site-menu .site-menu__list' ? menuList : null),
   addEventListener: () => {},
   activeElement: null,
   readyState: 'complete',
@@ -101,8 +104,9 @@ const run = async () => {
   };
 
   // ---------- 1. Плашка перенесена в панель меню ----------
-  assert(menuNav.children.indexOf(els['sync-bar']) !== -1,
-    'app.js: #sync-bar перенесён внутрь nav.site-menu');
+  const syncLi = menuList.children.find((li) => li.children.indexOf(els['sync-bar']) !== -1);
+  assert(!!syncLi && String(syncLi.className).indexOf('site-menu__sync') !== -1,
+    'app.js: #sync-bar перенесён внутрь списка пунктов меню (site-menu__list)');
   assert(els['app-shell'].children.indexOf(els['sync-bar']) === -1,
     'app.js: из app-shell плашка убрана');
 
@@ -164,8 +168,8 @@ const run = async () => {
   // ---------- 6. Контракт styles.css ----------
   const css = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
   assert(css.includes('.site-menu .sync-bar'), 'styles.css: компактный вид плашки в меню');
-  assert(css.includes('order: 4') && css.includes('flex: 1 0 100%'),
-    'styles.css: на мобильном плашка — отдельная строка под меню');
+  assert(css.includes('flex: 1 0 100%') && css.includes('.site-menu__sync'),
+    'styles.css: на мобильном плашка — внутри гамбургера, отдельной строкой');
   assert(css.includes('#editor-form textarea'), 'styles.css: стили textarea описания');
   assert(css.includes('.field-row') && css.includes('.left-column'),
     'styles.css: строка дат в две колонки и левая колонка с задачами');

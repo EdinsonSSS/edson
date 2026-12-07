@@ -76,6 +76,8 @@
       if (logoutBtn) logoutBtn.hidden = true;
       const btn = $('btn-sync');
       if (btn) btn.disabled = state.inProgress;
+      // Статус обрезается многоточием — целиком показываем в подсказке
+      statusEl.title = statusEl.textContent || '';
       return;
     }
     if (bar) bar.hidden = false;
@@ -86,6 +88,8 @@
     statusEl.textContent = prefix + barText();
     const btn = $('btn-sync');
     if (btn) btn.disabled = state.inProgress;
+    // Статус обрезается многоточием — целиком показываем в подсказке
+    statusEl.title = statusEl.textContent || '';
   }
 
   function barText() {

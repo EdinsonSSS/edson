@@ -83,29 +83,30 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
   color: var(--muted);
   background: var(--accent-soft);
 }
-.sync-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sync-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sync-actions { display: flex; gap: 6px; flex: none; }
 
 /* ---------- Плашка входа/синхронизации в панели меню ----------
-   app.js переносит .sync-bar внутрь nav.site-menu: компактная капсула
-   справа на десктопе, отдельная строка под меню на мобильном. */
+   app.js переносит .sync-bar внутрь списка пунктов меню: на десктопе —
+   компактная капсула после пунктов, на мобильном сворачивается в
+   гамбургер вместе с ними (просьба 7.12.2026). */
 .site-menu .sync-bar {
   margin: 0;
   padding: 4px 10px;
-  max-width: 55%;
   background: var(--panel);
+  min-width: 0;
 }
+.site-menu__sync { min-width: 0; }
 .site-menu .sync-bar .btn-small { white-space: nowrap; }
 @media (max-width: 767px) {
-  .site-menu { flex-wrap: wrap; }
   .site-menu .sync-bar {
-    order: 4;
     flex: 1 0 100%;
-    max-width: none;
-    margin-top: 8px;
+    margin-top: 4px;
     padding: 6px 10px;
   }
-  .site-menu .sync-bar .sync-actions { margin-left: auto; }
+  /* Текст статуса — отдельной строкой с многоточием, кнопки — под ним */
+  .site-menu .sync-bar .sync-status { flex: 1 0 100%; }
+  .site-menu .sync-bar .sync-actions { margin-left: auto; flex-wrap: wrap; }
 }
 
 .layout {
