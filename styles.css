@@ -63,7 +63,10 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
   margin-bottom: 12px;
 }
 .panel-header h2 { margin: 0; font-size: 16px; }
-.panel-actions { display: flex; gap: 6px; flex: none; }
+/* Четыре кнопки (+ Направление, + Задача, Экспорт, Импорт) могут не
+   влезть в узкую колонку — переносим на вторую строку, выравнивание
+   сохраняем по правому краю */
+.panel-actions { display: flex; gap: 6px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
 
 /* ---------- Каркас ---------- */
 .sync-bar {

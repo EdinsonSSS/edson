@@ -7,7 +7,7 @@
   <!-- МЕНЮ Стили и скрипт -->
   <link rel="stylesheet" href="menu.css">
   <script src="menu.js" defer></script>
-  <!-- Страница планов: store (данные), api (HTTP), tree/editor/tasks (этап 5), sync, notify, каркас -->
+  <!-- Страница планов: store (данные), api (HTTP), tree/editor/tasks (этап 5), sync, notify, io (офлайн-файлы), каркас -->
   <link rel="stylesheet" href="styles.css">
   <script src="store.js" defer></script>
   <script src="api.js" defer></script>
@@ -16,6 +16,7 @@
   <script src="tasks.js" defer></script>
   <script src="sync.js" defer></script>
   <script src="notify.js" defer></script>
+  <script src="io.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -61,9 +62,14 @@
           <aside class="panel panel-tree" id="tree-panel">
             <div class="panel-header">
               <h2>Планы</h2>
+              <!-- Экспорт/импорт JSON: офлайн-резерв и перенос на другое
+                   устройство; правки после импорта уйдут в базу сами -->
               <div class="panel-actions">
                 <button type="button" class="btn btn-small" id="tree-add-branch">+ Направление</button>
                 <button type="button" class="btn btn-small" id="tree-add-task">+ Задача</button>
+                <button type="button" class="btn btn-small" id="btn-export" title="Скачать все планы в JSON-файл">Экспорт</button>
+                <button type="button" class="btn btn-small" id="btn-import" title="Загрузить планы из JSON-файла">Импорт</button>
+                <input type="file" id="import-file" accept=".json,application/json" hidden>
               </div>
             </div>
             <ul id="tree" class="tree" aria-label="Дерево планов"></ul>
