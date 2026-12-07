@@ -326,6 +326,9 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .login-form .checkbox { display: flex; align-items: center; gap: 8px; }
 .login-error { color: var(--danger); font-size: 13px; }
 .login-form .btn { width: 100%; margin-top: 8px; }
+/* Офлайн-выход с экрана входа (белые списки, 7.12.2026): второстепенная
+   кнопка — появляется только при сетевой ошибке входа */
+.login-offline-btn { color: var(--muted); background: var(--panel); border: 1px solid var(--border); }
 
 /* ---------- Тост ---------- */
 .toast {

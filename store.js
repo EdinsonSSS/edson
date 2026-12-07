@@ -699,13 +699,36 @@
     }
   }
 
-  /** Сброс локальных данных при входе: после логина дерево берётся с сервера. */
+  /** Сброс локальных данных при выходе: после логина дерево берётся с сервера. */
   function resetForLogin() {
     state.nodes = [];
     state.synced = false;
     state.seeded = false;
     state.lastSyncAt = null;
     queue = { seq: 0, ops: [] };
+    persist();
+    notify('reset', {});
+  }
+
+  /**
+   * Вход после офлайна без сети (автоофлайн при белых списках, 7.12.2026):
+   * правки, накопленные без входа, переживают логин — остаётся очередь
+   * операций и узлы, на которые она ссылается (включая родителей локальных
+   * созданий). Остальной кэш сбрасывается: sync после входа доиграет очередь
+   * и GET /plans вернёт каноничное дерево. В отличие от resetForLogin
+   * (полный сброс при выходе) очередь не трогаем.
+   */
+  function prepareForLogin() {
+    var keep = {};
+    queue.ops.forEach(function (op) {
+      keep[op.nodeId] = true;
+      var pid = op.payload && op.payload.parentId;
+      if (pid) keep[pid] = true;
+    });
+    state.nodes = state.nodes.filter(function (n) { return keep[n.id]; });
+    state.synced = false;
+    state.seeded = false;
+    state.lastSyncAt = null;
     persist();
     notify('reset', {});
   }
@@ -1021,6 +1044,7 @@
     setOpBase: setOpBase,
     convertCreateToUpdate: convertCreateToUpdate,
     resetForLogin: resetForLogin,
+    prepareForLogin: prepareForLogin,
     setSyncTime: setSyncTime,
     lastSyncAt: function () { return state.lastSyncAt; },
     serverNoteSupport: serverNoteSupport,

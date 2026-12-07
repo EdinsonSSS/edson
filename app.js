@@ -12,10 +12,14 @@
   //   editor.js — форма узла (этап 5)
   //   tasks.js  — «Текущие задачи» (этап 5)
   //   io.js     — экспорт/импорт планов в JSON, офлайн-резерв (правка 7.12.2026)
+  //   Автоофлайн без входа (7.12.2026, режимы белых списков): при загрузке
+  //   без валидного токена короткая проба сервера; нет связи — интерфейс
+  //   открывается офлайн (кэш/импорт, очередь), вход и синхронизация позже.
   // Синхронизация local-first: правка сразу локально и в очередь,
   // затем очередь уходит на сервер, финальный GET канонизирует дерево.
 
   const UI_KEY = 'plans.ui.v1'; // раскрытые узлы и выбранный элемент
+  const BOOT_PROBE_TIMEOUT_MS = 5000; // проба связи при загрузке без токена
   const KIND_LABELS = { root: 'Раздел', branch: 'Направление', task: 'Задача' };
 
   const $ = (id) => document.getElementById(id);
@@ -148,6 +152,8 @@
       err.textContent = '';
     }
     $('login-password').value = '';
+    const offBtn = $('login-offline');
+    if (offBtn) offBtn.hidden = true; // кнопка офлайна появляется только при сетевой ошибке
     const bar = $('sync-bar');
     if (bar) bar.hidden = true; // плашка живёт в меню и без входа не видна
     PlansSync.cancelDebounce();
@@ -167,6 +173,8 @@
     e.preventDefault();
     const errEl = $('login-error');
     errEl.hidden = true;
+    const offBtn = $('login-offline');
+    if (offBtn) offBtn.hidden = true;
     const btn = $('login-submit');
     btn.disabled = true;
     btn.textContent = 'Входим…';
@@ -176,9 +184,9 @@
         $('login-password').value,
         $('login-remember').checked
       );
-      // Локальный кэш (демо-данные, офлайн-правки прошлой сессии) сбрасываем:
-      // после входа дерево берётся с сервера
-      PlanStore.resetForLogin();
+      // Очередь офлайн-правок (в т.ч. накопленных без входа при белых
+      // списках) переживает логин: sync доиграет её и канонизирует дерево
+      PlanStore.prepareForLogin();
       showApp();
       renderAll();
       PlansNotify.start(); // разрешение + таймер напоминаний (этап 8)
@@ -187,6 +195,10 @@
     } catch (err) {
       errEl.hidden = false;
       setLoginError(errEl, err);
+      // Сервер недостижим (белые списки, обрыв связи): предложить офлайн
+      if (err && err.name === 'ApiError' && err.isNetwork && err.isNetwork() && offBtn) {
+        offBtn.hidden = false;
+      }
     } finally {
       btn.disabled = false;
       btn.textContent = 'Войти';
@@ -202,6 +214,37 @@
     PlansNotify.stop();
     PlanStore.resetForLogin();
     showLogin();
+  }
+
+  // ---------- Автоофлайн без входа (белые списки, правка 7.12.2026) ----------
+
+  /**
+   * Режимы белых списков: страница загрузилась (статика), а ediai.ru
+   * недостижим — экран «Вход» бесполезен. Открываем интерфейс офлайн:
+   * дерево из локального кэша, экспорт/импорт работают, правки встают
+   * в очередь и уйдут в базу после первого входа (prepareForLogin).
+   */
+  function enterOfflineWithoutLogin() {
+    PlansSync.markOffline();
+    PlansSync.startOfflineProbes();
+    showApp();
+    if (!selectedId || !PlanStore.byId(selectedId)) selectedId = null;
+    renderAll();
+    PlansNotify.start(); // напоминания работают и офлайн
+  }
+
+  /** Проба сервера при загрузке без валидного токена: любой ответ (даже 401)
+   *  — остаёмся на входе; сеть молчит — автоофлайн без логина. */
+  function probeServerThenMaybeOffline() {
+    PlansApi.fetchPlans({ timeoutMs: BOOT_PROBE_TIMEOUT_MS }).then(
+      function () { /* 200 без токена не бывает — на всякий случай на входе */ },
+      function (err) {
+        if (!PlansApi.hasToken() && err && err.name === 'ApiError' &&
+            err.isNetwork && err.isNetwork()) {
+          enterOfflineWithoutLogin();
+        }
+      }
+    );
   }
 
   // ---------- Сборка и запуск ----------
@@ -223,10 +266,15 @@
       $('tree-panel').classList.toggle('is-drawer-open');
     });
     $('login-form').addEventListener('submit', handleLogin);
+    $('btn-login').addEventListener('click', function () { showLogin(); });
+    $('login-offline').addEventListener('click', function () {
+      enterOfflineWithoutLogin();
+    });
 
-    // Восстановление связи после обрыва
+    // Восстановление связи после обрыва: с токеном — синхронизация,
+    // без токена — проба связи обновит плашку офлайн-режима
     window.addEventListener('online', function () {
-      if (PlansApi.hasToken()) PlansSync.runSync();
+      PlansSync.runSync();
     });
     // Потеря связи: статус «Нет связи с сервером…» в плашке сразу,
     // не дожидаясь неудачного прогона синхронизации
@@ -289,6 +337,7 @@
       PlansSync.runSync(); // свежее дерево + дозагрузка офлайн-очереди
     } else {
       showLogin();
+      probeServerThenMaybeOffline(); // белые списки: нет связи → офлайн без входа
     }
   }
 

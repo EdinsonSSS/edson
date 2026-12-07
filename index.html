@@ -40,6 +40,10 @@
         </label>
         <p id="login-error" class="login-error" hidden></p>
         <button type="submit" class="btn btn-primary" id="login-submit">Войти</button>
+        <!-- Сервер недоступен (сетевая ошибка входа): работать офлайн,
+             правки уйдут в базу после входа при появлении связи -->
+        <button type="button" class="btn login-offline-btn" id="login-offline" hidden
+          title="Открыть планы из локального кэша и работать без синхронизации">Работать офлайн</button>
       </form>
     </section>
 
@@ -51,6 +55,9 @@
         <span class="sync-actions">
           <button type="button" class="btn btn-small" id="btn-sync">Синхронизировать</button>
           <button type="button" class="btn btn-small" id="btn-logout">Выйти</button>
+          <!-- Офлайн без входа (белые списки): связь вернулась — войти и
+               отправить накопленные правки в базу -->
+          <button type="button" class="btn btn-small" id="btn-login" hidden>Войти</button>
         </span>
       </div>
 

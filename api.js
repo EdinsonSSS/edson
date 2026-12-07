@@ -160,9 +160,10 @@
     return request('auth/logout', { method: 'POST' });
   }
 
-  /** Всё дерево: {nodes: [...], serverTime}. */
-  function fetchPlans() {
-    return request('plans');
+  /** Всё дерево: {nodes: [...], serverTime}. opts.timeoutMs — короткая проба
+   *  связи (автоофлайн при белых списках, 7.12.2026). */
+  function fetchPlans(opts) {
+    return request('plans', opts || {});
   }
 
   /** Создание узла: {parentId, kind, title, status?, dueDate?, remindAt?} -> узел сервера. */

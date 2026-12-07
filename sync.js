@@ -11,17 +11,25 @@
    * с серверными id сверяются с сервером (reconcileImportedCreates), чтобы
    * импорт файла с другого устройства не создал дубликатов существующих
    * узлов; markOffline показывает потерю связи в плашке сразу.
+   * Автоофлайн без входа (правка 7.12.2026, режимы белых списков): если при
+   * загрузке ediai.ru недостижим, app.js открывает интерфейс офлайн даже без
+   * токена; sync короткой пробой (checkLink) раз в минуту проверяет связь и
+   * при её появлении предлагает войти в плашке, не выкидывая с экрана.
    */
 
-  const SYNC_DEBOUNCE_MS = 1500; // пауза после правки перед отправкой
-  const SYNC_PERIOD_MS = 60000;  // фоновое обновление дерева
+  const SYNC_DEBOUNCE_MS = 1500;      // пауза после правки перед отправкой
+  const SYNC_PERIOD_MS = 60000;       // фоновое обновление дерева
+  const LINK_PROBE_TIMEOUT_MS = 6000; // короткая проба связи без токена
+  const OFFLINE_PROBE_MS = 60000;     // период проб в офлайне без входа
 
   const state = {
     inProgress: false,
     rerunNeeded: false,
     offline: false,
+    linkUp: false,     // проба связи без токена: сервер ответил
     debounceTimer: null,
-    periodTimer: null
+    periodTimer: null,
+    probeTimer: null
   };
 
   let ctx = null; // { notify, showLogin } — задаётся из app.js
@@ -44,12 +52,35 @@
     const statusEl = $('sync-status');
     if (!statusEl) return;
     const bar = document.getElementById('sync-bar');
+    const loginBtn = $('btn-login');
+    const logoutBtn = $('btn-logout');
     if (!PlansApi.hasToken()) {
-      statusEl.textContent = '';
-      if (bar) bar.hidden = true; // без входа плашка в меню не показывается
+      // Офлайн без входа (белые списки): плашка видна рядом с открытым
+      // интерфейсом; на экране входа она не нужна. «Выйти» без сессии
+      // не только бессмыслен, но и опасен — сбросил бы очередь офлайн-правок.
+      const loginEl = document.getElementById('login-screen');
+      const showOffline = state.offline && !!loginEl && loginEl.hidden;
+      if (bar) bar.hidden = !showOffline;
+      if (showOffline) {
+        const pending = PlanStore.pendingCount();
+        statusEl.textContent = state.linkUp
+          ? 'Связь с сервером есть — нажмите «Войти», чтобы отправить правки' +
+            (pending ? ' (в очереди: ' + pending + ').' : '.')
+          : pending
+            ? 'Офлайн-режим без входа — правки сохраняются локально (в очереди: ' + pending + ').'
+            : 'Офлайн-режим без входа — правки сохраняются локально.';
+      } else {
+        statusEl.textContent = '';
+      }
+      if (loginBtn) loginBtn.hidden = !showOffline;
+      if (logoutBtn) logoutBtn.hidden = true;
+      const btn = $('btn-sync');
+      if (btn) btn.disabled = state.inProgress;
       return;
     }
     if (bar) bar.hidden = false;
+    if (loginBtn) loginBtn.hidden = true;
+    if (logoutBtn) logoutBtn.hidden = false;
     const auth = PlansApi.getAuth();
     const prefix = auth && auth.username ? auth.username + ' · ' : '';
     statusEl.textContent = prefix + barText();
@@ -116,6 +147,44 @@
   }
 
   /**
+   * Проба связи без токена (офлайн без входа): любой ответ сервера (даже
+   * 401) означает, что ediai.ru достижим — плашка предлагает войти и доиграть
+   * офлайн-очередь; тишина (белые списки, обрыв) — остаёмся в офлайне.
+   */
+  async function checkLink() {
+    if (PlansApi.hasToken() || !state.offline) {
+      stopOfflineProbes();
+      return;
+    }
+    try {
+      await PlansApi.fetchPlans({ timeoutMs: LINK_PROBE_TIMEOUT_MS });
+      state.linkUp = true;
+    } catch (err) {
+      state.linkUp = !!(err && err.name === 'ApiError' && err.status !== 0);
+    }
+    renderBar();
+  }
+
+  /** Таймер проб: запускается при входе в офлайн-режим без логина. */
+  function startOfflineProbes() {
+    if (state.probeTimer) return;
+    state.probeTimer = setInterval(function () {
+      if (PlansApi.hasToken() || !state.offline) {
+        stopOfflineProbes();
+        return;
+      }
+      checkLink();
+    }, OFFLINE_PROBE_MS);
+  }
+
+  function stopOfflineProbes() {
+    if (state.probeTimer) {
+      clearInterval(state.probeTimer);
+      state.probeTimer = null;
+    }
+  }
+
+  /**
    * Импорт JSON (правка 7.12.2026): create-операции с серверными id (UUID)
    * могли прийти из импорта файла другого устройства. Перед прогоном очереди
    * сверяем их с сервером: узел уже существует — дубликат не создаём,
@@ -152,6 +221,7 @@
     const fromUser = !!(opts && opts.fromUser);
     if (!PlansApi.hasToken()) {
       if (fromUser) ctx.notify('Сначала войдите.');
+      else checkLink(); // офлайн без входа: проба связи обновит плашку
       return;
     }
     if (state.inProgress) {
@@ -160,6 +230,7 @@
     }
     state.inProgress = true;
     state.offline = false;
+    state.linkUp = false;
     renderBar();
     try {
       await reconcileImportedCreates(); // импорт: не создавать дубликаты
@@ -387,6 +458,9 @@
     stopPeriodic: stopPeriodic,
     renderBar: renderBar,
     markOffline: markOffline,
+    checkLink: checkLink,
+    startOfflineProbes: startOfflineProbes,
+    stopOfflineProbes: stopOfflineProbes,
     reconcileImportedCreates: reconcileImportedCreates
   };
 })(typeof window !== 'undefined' ? window : globalThis);
