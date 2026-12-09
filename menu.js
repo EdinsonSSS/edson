@@ -11,7 +11,8 @@
       { label: 'Планы', href: 'index.html' },
       { label: 'Вклады', href: '../vklad' },
       { label: 'Бонды',      href: '../bonds' },
-      { label: 'Огород',  href: '../garden' }
+      { label: 'Огород',  href: '../garden' },
+      { label: 'Квартира',  href: '../flat' }
     ]
   };
 
