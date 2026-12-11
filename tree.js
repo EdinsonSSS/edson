@@ -23,6 +23,14 @@
     ctx = context;
     $('tree-add-task').addEventListener('click', function () { createFromPanel('task'); });
     $('tree-add-branch').addEventListener('click', function () { createFromPanel('branch'); });
+    // Показать все / только «в работе» (просьба 10.12.2026): по умолчанию
+    // в дереве остаются только узлы в работе (автостатус для разделов/направлений)
+    const showAllBtn = $('tree-show-all');
+    if (showAllBtn) {
+      showAllBtn.addEventListener('click', function () {
+        ctx.setShowAll(!ctx.showAll());
+      });
+    }
     document.addEventListener('keydown', onKeydown);
   }
 
@@ -101,18 +109,37 @@
 
   // ---------- Отрисовка ----------
 
+  /** Фильтр «только в работе»: выполненные скрыты, корни видны всегда;
+   *  ctx.showAll может отсутствовать (смоук-тесты) — фильтр выключен. */
+  function hiddenByFilter(node) {
+    if (!ctx.showAll || ctx.showAll() || node.kind === 'root') return false;
+    return PlanStore.effectiveStatus(node.id) === 'done';
+  }
+
+  function updateShowAllBtn() {
+    const btn = $('tree-show-all');
+    if (!btn || !ctx.showAll) return;
+    const all = ctx.showAll();
+    btn.textContent = all ? 'Только в работе' : 'Показать все';
+    btn.setAttribute('aria-pressed', all ? 'true' : 'false');
+    btn.title = all ? 'Вернуться к «только в работе»'
+      : 'Показать также выполненные (по умолчанию скрыты)';
+  }
+
   function render() {
     const treeEl = $('tree');
     treeEl.innerHTML = '';
+    updateShowAllBtn();
     PlanStore.childrenOf(null).forEach(function (root) {
       treeEl.appendChild(renderNode(root));
     });
   }
 
   function renderNode(node) {
+    if (hiddenByFilter(node)) return null;
     const li = document.createElement('li');
     li.className = 'tree-item kind-' + node.kind;
-    if (node.status === 'done') li.classList.add('is-done');
+    if (PlanStore.effectiveStatus(node.id) === 'done') li.classList.add('is-done');
     if (node.id === ctx.selectedId()) li.classList.add('is-selected');
     li.dataset.id = node.id;
 
@@ -213,9 +240,10 @@
     const ul = document.createElement('ul');
     ul.className = 'tree-children';
     kids.forEach(function (child) {
-      ul.appendChild(renderNode(child));
+      const childLi = renderNode(child); // фильтр «только в работе»
+      if (childLi) ul.appendChild(childLi);
     });
-    li.appendChild(ul);
+    if (ul.children.length) li.appendChild(ul);
   }
 
   function toggleExpand(id) {
@@ -234,6 +262,7 @@
     const out = [];
     (function walk(parentId) {
       PlanStore.childrenOf(parentId).forEach(function (n) {
+        if (hiddenByFilter(n)) return; // клавиатура ходит по видимым узлам
         out.push(n.id);
         if (ctx.expanded.has(n.id)) walk(n.id);
       });

@@ -46,13 +46,23 @@
     fillForm(node);
   }
 
-  function showEmpty() {
-    $('editor-empty').hidden = false;
+  function showEmpty(message) {
+    const box = $('editor-empty');
+    if (message) box.textContent = message;
+    else box.textContent = 'Выберите узел в дереве слева';
+    box.hidden = false;
     $('editor-form').hidden = true;
     $('editor-warn').hidden = true; // предупреждение относится к скрытой форме
   }
 
   function fillForm(node) {
+    // Корневой раздел править нельзя (просьба 10.12.2026): при клике
+    // показываем подсказку вместо формы; выбор остаётся — под корень
+    // можно добавлять направления кнопкой «＋» и «+ Направление».
+    if (node.kind === 'root') {
+      showEmpty('«' + node.title + '» — корневой раздел. Информация не редактируется: направления добавляйте кнопкой «＋» в строке дерева.');
+      return;
+    }
     $('editor-empty').hidden = true;
     const form = $('editor-form');
     const wasHidden = form.hidden;
@@ -73,10 +83,27 @@
       active !== $('btn-save') && active !== $('btn-delete');
     if (!userEditing) {
       $('field-title').value = node.title;
-      $('field-status').value = node.status;
       $('field-due').value = node.dueDate || '';
       $('field-remind').value = node.remindAt || '';
       $('field-note').value = node.note || '';
+    }
+
+    // Статус: у задач — ручной (select), у направлений — автоматический
+    // из поддерева (просьба 10.12.2026): select скрыт, показываем текст.
+    const statusLabel = document.querySelector('.editor-status-label');
+    const autoStatus = $('editor-status-auto');
+    if (node.kind === 'task') {
+      if (statusLabel) statusLabel.hidden = false;
+      if (autoStatus) autoStatus.hidden = true;
+      $('field-status').value = node.status;
+    } else {
+      if (statusLabel) statusLabel.hidden = true;
+      if (autoStatus) {
+        autoStatus.hidden = false;
+        autoStatus.textContent = PlanStore.effectiveStatus(node.id) === 'done'
+          ? 'Статус: выполнено (авто)'
+          : 'Статус: в работе (авто)';
+      }
     }
 
     // Даты — только задачам: у разделов и направлений блок скрыт целиком,
@@ -115,15 +142,19 @@
 
   function saveCurrent() {
     const id = ctx.selectedId();
-    if (!id || !PlanStore.byId(id)) return;
+    const node = id ? PlanStore.byId(id) : null;
+    if (!node) return;
+    // Статус уходит в базу только у задач: у направлений и корней он
+    // вычисляется автоматически и вручную не меняется (10.12.2026)
+    const patch = {
+      title: $('field-title').value,
+      dueDate: $('field-due').value || null,
+      remindAt: $('field-remind').value || null,
+      note: $('field-note').value
+    };
+    if (node.kind === 'task') patch.status = $('field-status').value;
     try {
-      PlanStore.updateNode(id, {
-        title: $('field-title').value,
-        status: $('field-status').value,
-        dueDate: $('field-due').value || null,
-        remindAt: $('field-remind').value || null,
-        note: $('field-note').value
-      });
+      PlanStore.updateNode(id, patch);
       ctx.notify('Сохранено.');
       PlansSync.scheduleSync();
     } catch (err) {

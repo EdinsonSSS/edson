@@ -26,6 +26,7 @@
 
   let selectedId = null;
   const expanded = new Set();
+  let showAll = false; // фильтр дерева: false — только «в работе» (10.12.2026)
   let toastTimer = null;
 
   // ---------- UI-состояние (раскрытые узлы, выбор) ----------
@@ -37,6 +38,7 @@
       const ui = JSON.parse(raw);
       (ui.expanded || []).forEach(function (id) { expanded.add(id); });
       selectedId = ui.selectedId || null;
+      showAll = ui.showAll === true;
     } catch (e) { /* повреждённый кэш UI — не страшно */ }
   }
 
@@ -44,7 +46,8 @@
     try {
       localStorage.setItem(UI_KEY, JSON.stringify({
         expanded: Array.from(expanded),
-        selectedId: selectedId
+        selectedId: selectedId,
+        showAll: showAll
       }));
     } catch (e) { /* ignore */ }
   }
@@ -314,6 +317,12 @@
       select: selectNode,
       notify: showNotice,
       showLogin: showLogin,
+      showAll: function () { return showAll; },
+      setShowAll: function (v) {
+        showAll = !!v;
+        saveUi();
+        PlansTree.render();
+      },
       dates: { today: todayStr, offset: dueOffset, cls: dueClass, formatRu: formatDateRu },
       path: pathTitle
     };

@@ -76,6 +76,10 @@
               <h2>Планы</h2>
               <!-- Экспорт/импорт переехали в плашку меню (просьба 7.12.2026) -->
               <div class="panel-actions">
+                <!-- Фильтр дерева (просьба 10.12.2026): по умолчанию в дереве
+                     только узлы в работе; кнопка раскрывает и выполненные -->
+                <button type="button" class="btn btn-small" id="tree-show-all"
+                  aria-pressed="false">Показать все</button>
                 <button type="button" class="btn btn-small" id="tree-add-branch">+ Направление</button>
                 <button type="button" class="btn btn-small" id="tree-add-task">+ Задача</button>
               </div>
@@ -109,6 +113,9 @@
                  «откуда узел» слева, статус — справа в той же строке -->
             <div class="editor-topline">
               <span id="editor-crumbs" class="editor-crumbs"></span>
+              <!-- Автостатус направлений (10.12.2026): вместо select показывается
+                   вычисленный статус; у задач виден ручной select -->
+              <span id="editor-status-auto" class="editor-status-auto" hidden></span>
               <label class="editor-status-label">Статус
                 <select id="field-status">
                   <option value="active">В работе</option>

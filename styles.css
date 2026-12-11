@@ -159,7 +159,26 @@ main.plans-app { max-width: 1100px; margin: 0 auto; padding: 16px; }
 .is-done .tree-label,
 .tree-label.is-done { text-decoration: line-through; color: var(--muted); }
 .kind-root > .tree-row > .tree-label { font-weight: 600; }
-.kind-branch > .tree-row > .tree-label { font-weight: 500; }
+/* Направления выделяются цветом — отделяются от задач (10.12.2026) */
+.kind-branch:not(.is-done) > .tree-row > .tree-label {
+  font-weight: 500;
+  color: var(--accent);
+}
+.kind-branch > .tree-row {
+  background: var(--accent-soft);
+}
+.kind-branch.is-done > .tree-row { background: transparent; }
+
+/* Автостатус направлений в редакторе: текст вместо select (10.12.2026) */
+.editor-status-auto {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+.btn[aria-pressed="true"] { outline: 1px solid var(--accent); font-weight: 600; }
 
 .due-badge {
   flex: none;

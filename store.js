@@ -200,6 +200,26 @@
     return out;
   }
 
+  // Автостатус разделов и направлений (правка 10.12.2026): статус branch/root
+  // вычисляется из задач поддерева и вручную не меняется. «Готово» — только
+  // когда есть хоть одна задача и все выполнены; пустое направление и
+  // поддерево с незавершёнными задачами — «в работе».
+  function effectiveStatus(id) {
+    var node = findNode(id);
+    if (!node) return 'active';
+    if (node.kind === 'task') return node.status === 'done' ? 'done' : 'active';
+    var total = 0;
+    var done = 0;
+    descendantIds(id).forEach(function (did) {
+      var n = findNode(did);
+      if (n && n.kind === 'task') {
+        total += 1;
+        if (n.status === 'done') done += 1;
+      }
+    });
+    return (total > 0 && done === total) ? 'done' : 'active';
+  }
+
   function nextSortOrder(parentId) {
     var max = -1;
     state.nodes.forEach(function (n) {
@@ -486,7 +506,10 @@
       var t = checkTitle(patch.title);
       if (t !== node.title) changed.title = t;
     }
-    if (patch.status !== undefined) {
+    // Статус вручную — только задачам: у разделов и направлений он
+    // вычисляется автоматически из поддерева (правка 10.12.2026),
+    // patch.status для них молча игнорируется (и в очередь не попадает).
+    if (patch.status !== undefined && node.kind === 'task') {
       var s = checkStatus(patch.status);
       if (s !== node.status) changed.status = s;
     }
@@ -1025,6 +1048,7 @@
     },
 
     descendantIds: descendantIds,
+    effectiveStatus: effectiveStatus,
 
     createNode: createNode,
     updateNode: updateNode,
